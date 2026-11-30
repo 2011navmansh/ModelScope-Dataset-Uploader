@@ -550,11 +550,12 @@ async fn upload_blob_once(
             let seconds = now.duration_since(last_report).as_secs_f64();
             if seconds >= PROGRESS_INTERVAL || copied >= total {
                 let bytes_per_second = if seconds > 0.0 { window as f64 / seconds } else { 0.0 };
-                let remaining = total.saturating_sub(copied);
+                let uploaded = progress_base.saturating_add(copied);
+                let remaining = progress_total.saturating_sub(uploaded);
                 emit(
                     &progress,
                     &id,
-                    copied as f64 * 100.0 / total.max(1) as f64,
+                    uploaded as f64 * 100.0 / progress_total.max(1) as f64,
                     bytes_per_second,
                     remaining,
                     if bytes_per_second > 0.0 { remaining as f64 / bytes_per_second } else { 0.0 },
@@ -564,7 +565,16 @@ async fn upload_blob_once(
                 window = 0;
             }
         }
-        emit(&progress, &id, 100.0, 0.0, 0, 0.0, false);
+        let uploaded = progress_base.saturating_add(copied);
+        emit(
+            &progress,
+            &id,
+            uploaded as f64 * 100.0 / progress_total.max(1) as f64,
+            0.0,
+            progress_total.saturating_sub(uploaded),
+            0.0,
+            false,
+        );
         copied
     });
 
@@ -606,6 +616,8 @@ async fn upload_blob_with_retry(
     token: &str,
     file_path: &str,
     total: u64,
+    progress_base: u64,
+    progress_total: u64,
     upload_id: &str,
     channel: &Channel<UploadProgress>,
     speed_limit: Arc<AtomicI64>,
@@ -617,7 +629,7 @@ async fn upload_blob_with_retry(
             return Err("cancelled".to_string());
         }
         match upload_blob_once(
-            client, ticket, token, file_path, total, upload_id, channel,
+            client, ticket, token, file_path, total, progress_base, progress_total, upload_id, channel,
             speed_limit.clone(), cancel.clone(),
         )
         .await
@@ -877,7 +889,7 @@ pub async fn upload_file(
         match validate_blob_with_retry(&client, &base, owner, dataset, &sha, total).await {
             Ok(Some(ticket)) => {
                 upload_blob_with_retry(
-                    &client, &ticket, token, file_path, total, upload_id, &channel, speed_limit, cancel,
+                    &client, &ticket, token, file_path, total, 0, total, upload_id, &channel, speed_limit, cancel,
                 )
                 .await?;
                 json!({
@@ -940,9 +952,6 @@ pub async fn upload_batch(
     let base = normalize_site(site)?;
     let client = api_client(token)?;
     let id = upload_id.to_string();
-    // Blob streaming reports per-file progress under a private id so it cannot
-    // overwrite the aggregate progress of the whole batch in the UI.
-    let blob_id = format!("{}__blob", upload_id);
 
     let indices = plan
         .batches
@@ -978,7 +987,8 @@ pub async fn upload_batch(
         }
 
         let sha = compute_sha256(&file.path).await?;
-        let operation = if uses_lfs(&file.name, file.size) {
+        let lfs = uses_lfs(&file.name, file.size);
+        let operation = if lfs {
             match validate_blob_with_retry(&client, &base, owner, dataset, &sha, file.size).await {
                 Ok(Some(ticket)) => {
                     upload_blob_with_retry(
@@ -987,7 +997,9 @@ pub async fn upload_batch(
                         token,
                         &file.path,
                         file.size,
-                        &blob_id,
+                        copied,
+                        total,
+                        &id,
                         &channel,
                         speed_limit.clone(),
                         cancel.clone(),
@@ -1045,25 +1057,28 @@ pub async fn upload_batch(
 
         operations.push(operation);
         copied = copied.saturating_add(file.size);
-        window = window.saturating_add(file.size);
-        let now = Instant::now();
-        let seconds = now.duration_since(last_report).as_secs_f64();
-        let bytes_per_second = if seconds > 0.0 { window as f64 / seconds } else { 0.0 };
-        emit(
-            &channel,
-            &id,
-            copied as f64 * 100.0 / total.max(1) as f64,
-            bytes_per_second,
-            total.saturating_sub(copied),
-            if bytes_per_second > 0.0 {
-                total.saturating_sub(copied) as f64 / bytes_per_second
-            } else {
-                0.0
-            },
-            false,
-        );
-        last_report = now;
-        window = 0;
+        if !lfs {
+            // LFS files already streamed live aggregate progress while uploading.
+            window = window.saturating_add(file.size);
+            let now = Instant::now();
+            let seconds = now.duration_since(last_report).as_secs_f64();
+            let bytes_per_second = if seconds > 0.0 { window as f64 / seconds } else { 0.0 };
+            emit(
+                &channel,
+                &id,
+                copied as f64 * 100.0 / total.max(1) as f64,
+                bytes_per_second,
+                total.saturating_sub(copied),
+                if bytes_per_second > 0.0 {
+                    total.saturating_sub(copied) as f64 / bytes_per_second
+                } else {
+                    0.0
+                },
+                false,
+            );
+            last_report = now;
+            window = 0;
+        }
     }
 
     if operations.is_empty() {
