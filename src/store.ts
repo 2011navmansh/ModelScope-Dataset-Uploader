@@ -177,6 +177,8 @@ interface AppState {
   setSetupLicense: (license: string) => void;
   cancelSetup: () => void;
   startSetup: () => Promise<void>;
+  resumeCheckpoint: (key: string) => void;
+  forgetCheckpoint: (key: string) => Promise<void>;
 
   enqueue: (id: string) => void;
   processQueue: () => void;
@@ -216,6 +218,8 @@ export const useStore = create<AppState>((set, get) => ({
   signingIn: false,
   loginStatus: "Enter a ModelScope SDK token to connect your account.",
   setupFiles: null,
+  uploadPlan: null,
+  checkpoints: [],
   setupName: randomDatasetName(),
   setupLicense: randomLicense(),
   creatingDataset: false,
