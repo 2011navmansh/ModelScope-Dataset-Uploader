@@ -483,6 +483,8 @@ async fn upload_blob_once(
     token: &str,
     file_path: &str,
     total: u64,
+    progress_base: u64,
+    progress_total: u64,
     upload_id: &str,
     channel: &Channel<UploadProgress>,
     speed_limit: Arc<AtomicI64>,
@@ -506,7 +508,16 @@ async fn upload_blob_once(
 
         loop {
             if cancel_task.load(Ordering::Relaxed) {
-                emit(&progress, &id, copied as f64 * 100.0 / total.max(1) as f64, 0.0, 0, 0.0, true);
+                let uploaded = progress_base.saturating_add(copied);
+                emit(
+                    &progress,
+                    &id,
+                    uploaded as f64 * 100.0 / progress_total.max(1) as f64,
+                    0.0,
+                    progress_total.saturating_sub(uploaded),
+                    0.0,
+                    true,
+                );
                 return copied;
             }
             let mut buffer = vec![0u8; CHUNK_SIZE];
@@ -787,6 +798,8 @@ async fn commit_operations_with_backoff(
                     || value.get("Success") == Some(&Value::Bool(false))
             })
             .unwrap_or(false);
+        // Some responses put E1021 in a `code` field rather than `message`.
+        let rate_limited = is_commit_rate_limit(&format!("{} {}", message, body));
 
         if status.is_success() && !rejected {
             return Ok(());
@@ -798,7 +811,7 @@ async fn commit_operations_with_backoff(
             message.chars().take(300).collect::<String>()
         );
 
-        if is_commit_rate_limit(&last) {
+        if rate_limited || is_commit_rate_limit(&last) {
             rate_attempts += 1;
             if rate_attempts > 5 {
                 return Err(last);
@@ -974,7 +987,7 @@ pub async fn upload_batch(
                         token,
                         &file.path,
                         file.size,
-                        upload_id,
+                        &blob_id,
                         &channel,
                         speed_limit.clone(),
                         cancel.clone(),

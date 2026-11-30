@@ -27,6 +27,9 @@ The interface is an intentional adaptation of `Github-release-uploader`: the sam
   - random license from the strict 15-item allowlist, with a searchable dropdown;
   - visibility hardcoded to **Public** (`visibility: "public"`);
   - **Enter** or **Create & Upload** to start, **Escape** or **Cancel** to abort.
+- **Pre-upload scan and adaptive batch commits** — the setup dialog shows file count, total size, files per commit and the commit estimate before anything is uploaded. Files per commit follow the bucketing rules (1 / 2 / `max(5, ceil(n/5))` / `ceil(n/5)` / 200–400) and a 3 GB per-commit size cap, normally keeping a multi-file upload to about five commits.
+- **Rate-limit protection** — blobs are streamed first, then each batch is committed once with a single multi-action commit request. A configurable cooldown (default 6 s) separates commits; HTTP 429 / `E1021` pauses for 60 seconds and retries the same batch without re-uploading blobs.
+- **Resumable checkpoints** — committed batches are recorded in `checkpoints.json`. Interrupted uploads can be resumed from the Uploads activity bar, and already-committed batches are skipped.
 - **Fast SDK-compatible uploads** — SHA-256 + git-lfs batch presigning and streaming blob PUT for binary/large files; inline base64 commit for small text files. Transfers are retried automatically on network errors and 5xx responses.
 - **Live telemetry** — per-file progress, speed, uploaded/total size and ETA, coalesced to one React update per animation frame.
 - **Completion state** — success animation, dataset URL, one-click copy with feedback, open in browser and upload-another actions.
@@ -45,8 +48,9 @@ React 18 + TypeScript + Vite
         └── Tauri invoke/Channel  typed commands + streamed progress
                     │
 Rust / Tauri 2 backend
-        ├── commands.rs           command surface, cancellation map
-        ├── modelscope.rs         REST client, LFS upload engine, retries
+        ├── batching.rs           pre-upload scan and batch-size rules (unit-tested)
+        ├── commands.rs           command surface, cancellation map, checkpoints
+        ├── modelscope.rs         REST client, LFS upload engine, batch commits, E1021 backoff
         ├── models.rs             serde contracts
         └── persistence.rs        JSON accounts / settings / history / datasets
 ```
@@ -103,6 +107,7 @@ Stored in the Tauri app-data directory:
 | `settings.json` | Site, speed limit and tray/startup flags |
 | `datasets.json` | Datasets created from this device |
 | `uploads.json` | Transfer history |
+| `checkpoints.json` | Per-dataset committed batch indices and their files |
 
 UI-only preferences (theme, privacy mode) use `localStorage` keys `msdu.theme` and `msdu.privacy`.
 
