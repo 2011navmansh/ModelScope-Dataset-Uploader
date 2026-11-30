@@ -413,7 +413,7 @@ export const useStore = create<AppState>((set, get) => ({
   setSetupName: (name) => set({ setupName: name }),
   randomName: () => set({ setupName: randomDatasetName() }),
   setSetupLicense: (license) => set({ setupLicense: license }),
-  cancelSetup: () => set({ setupFiles: null }),
+  cancelSetup: () => set({ setupFiles: null, uploadPlan: null }),
 
   async startSetup() {
     const files = get().setupFiles;
