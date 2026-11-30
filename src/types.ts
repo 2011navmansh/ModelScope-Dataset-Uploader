@@ -31,6 +31,34 @@ export interface Settings {
   SpeedLimitEnabled: boolean;
   SpeedLimitKBps: number;
   Site: string;
+  CommitCooldownSeconds: number;
+}
+
+export interface BatchFile {
+  path: string;
+  name: string;
+  size: number;
+}
+
+export interface UploadPlan {
+  totalFiles: number;
+  totalSize: number;
+  batchSize: number;
+  maxBatchBytes: number;
+  estimatedCommits: number;
+  batches: number[][];
+}
+
+export interface UploadCheckpoint {
+  key: string;
+  owner: string;
+  dataset: string;
+  site: string;
+  totalFiles: number;
+  batchSize: number;
+  batches: BatchFile[][];
+  committedBatches: number[];
+  updatedAt: string;
 }
 
 export interface HistoryEntry {

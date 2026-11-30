@@ -172,37 +172,32 @@ pub async fn upload_batch(
     .map_err(clean);
 
     if result.is_ok() {
-        let checkpoint = match existing {
-            Some(position) => checkpoints.remove(position),
-            None => UploadCheckpoint {
-                key: key.clone(),
-                owner: owner.clone(),
-                dataset: dataset_name.clone(),
-                site: site.clone(),
-                total_files: plan.total_files,
-                batch_size: plan.batch_size,
-                batches: plan
-                    .batches
-                    .iter()
-                    .map(|indices| {
-                        indices
-                            .iter()
-                            .filter_map(|index| files.get(*index).cloned())
-                            .collect()
-                    })
-                    .collect(),
-                committed_batches: Vec::new(),
-                updated_at: chrono::Utc::now().to_rfc3339(),
-            },
-        };
-        let mut checkpoint = checkpoint;
-        if !checkpoint.committed_batches.contains(&batch_index) {
-            checkpoint.committed_batches.push(batch_index);
-            checkpoint.committed_batches.sort_unstable();
+        if existing.is_none() {
+            persistence::upsert_checkpoint(
+                &app,
+                UploadCheckpoint {
+                    key: key.clone(),
+                    owner: owner.clone(),
+                    dataset: dataset_name.clone(),
+                    site: site.clone(),
+                    total_files: plan.total_files,
+                    batch_size: plan.batch_size,
+                    batches: plan
+                        .batches
+                        .iter()
+                        .map(|indices| {
+                            indices
+                                .iter()
+                                .filter_map(|index| files.get(*index).cloned())
+                                .collect()
+                        })
+                        .collect(),
+                    committed_batches: Vec::new(),
+                    updated_at: chrono::Utc::now().to_rfc3339(),
+                },
+            );
         }
-        checkpoint.updated_at = chrono::Utc::now().to_rfc3339();
-        checkpoints.push(checkpoint);
-        persistence::save_checkpoints(&app, &checkpoints);
+        persistence::mark_batch_committed(&app, &key, batch_index);
     }
 
     state
