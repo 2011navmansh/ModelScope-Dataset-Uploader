@@ -231,11 +231,12 @@ export const useStore = create<AppState>((set, get) => ({
     initialized = true;
 
     try {
-      const [settings, accounts, history, datasets] = await Promise.all([
+      const [settings, accounts, history, datasets, checkpoints] = await Promise.all([
         api.getSettings(),
         api.getAccounts(),
         api.getHistory(),
         api.getDatasets(),
+        api.getCheckpoints(),
       ]);
       const storedTheme = localStorage.getItem("msdu.theme") as "dark" | "light" | null;
       const normalizedDatasets = datasets.map((dataset) => {
@@ -250,6 +251,7 @@ export const useStore = create<AppState>((set, get) => ({
         accounts,
         history,
         datasets: normalizedDatasets,
+        checkpoints,
         theme: storedTheme === "light" ? "light" : "dark",
       });
 
@@ -384,14 +386,23 @@ export const useStore = create<AppState>((set, get) => ({
 
   async addFilesFromPaths(paths) {
     if (!paths.length) return;
-    const files = await Promise.all(
-      paths.map(async (path) => {
-        const [name, size] = await api.fileInfo(path);
-        return { path, name, sizeText: formatSize(size), sizeBytes: size };
-      }),
+    const unique = Array.from(new Set(paths));
+    const names = relativeNames(unique);
+    const sizes = await Promise.all(unique.map((path) => api.fileInfo(path)));
+    const files = unique.map((path, index) => ({
+      path,
+      name: names[index],
+      sizeText: formatSize(sizes[index][1]),
+      sizeBytes: sizes[index][1],
+    }));
+    // Pre-upload scan — the plan is displayed in the setup dialog before any
+    // dataset is created or blob is streamed.
+    const plan = await api.planUpload(
+      files.map((file) => ({ path: file.path, name: file.name, size: file.sizeBytes })),
     );
     set({
       setupFiles: files,
+      uploadPlan: plan,
       setupName: randomDatasetName(),
       setupLicense: randomLicense(),
       success: null,
