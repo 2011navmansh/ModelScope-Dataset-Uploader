@@ -23,7 +23,11 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             validate_token,
             create_dataset,
+            plan_upload,
             upload_file,
+            upload_batch,
+            get_checkpoints,
+            clear_checkpoint,
             cancel_upload,
             file_info,
             expand_paths,
