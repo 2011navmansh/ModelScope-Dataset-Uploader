@@ -1,0 +1,48 @@
+mod commands;
+mod modelscope;
+mod models;
+mod persistence;
+
+use tauri::Manager;
+
+use commands::{
+    add_account, cancel_upload, clear_history, create_dataset, expand_paths, file_info, get_accounts,
+    get_datasets, get_history, get_settings, record_dataset, record_history, remove_account,
+    remove_history, save_settings, upload_file, validate_token, AppState,
+};
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_clipboard_manager::init())
+        .manage(AppState::new())
+        .invoke_handler(tauri::generate_handler![
+            validate_token,
+            create_dataset,
+            upload_file,
+            cancel_upload,
+            file_info,
+            expand_paths,
+            get_settings,
+            save_settings,
+            get_accounts,
+            add_account,
+            remove_account,
+            get_history,
+            record_history,
+            remove_history,
+            clear_history,
+            get_datasets,
+            record_dataset
+        ])
+        .setup(|app| {
+            if let Some(window) = app.get_webview_window("main") {
+                let _ = window.show();
+            }
+            Ok(())
+        })
+        .run(tauri::generate_context!())
+        .expect("error while running ModelScope Dataset Uploader");
+}

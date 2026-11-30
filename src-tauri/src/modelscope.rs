@@ -1,0 +1,820 @@
+use std::{
+    path::Path,
+    sync::{
+        atomic::{AtomicBool, AtomicI64, Ordering},
+        Arc,
+    },
+    time::{Duration, Instant},
+};
+
+use base64::{engine::general_purpose::STANDARD as BASE64, Engine};
+use chrono::Utc;
+use futures_util::stream;
+use reqwest::{header, Body, Client, Response, Url};
+use serde_json::{json, Value};
+use sha2::{Digest, Sha256};
+use tauri::ipc::Channel;
+use tokio::io::AsyncReadExt;
+
+use crate::models::{AuthSession, SavedDataset, UploadProgress};
+
+const CHUNK_SIZE: usize = 64 * 1024;
+const PROGRESS_INTERVAL: f64 = 0.05;
+const LFS_FORCE_THRESHOLD: u64 = 64 * 1024;
+
+/// Suffixes the official SDK treats as LFS objects for datasets.
+const DATASET_LFS_SUFFIX: &[&str] = &[
+    "7z", "aac", "arrow", "audio", "bmp", "bin", "bz2", "flac", "ftz", "gif", "gz", "h5", "jack",
+    "jpeg", "jpg", "png", "jsonl", "joblib", "lz4", "msgpack", "npy", "npz", "ot", "parquet", "pb",
+    "pickle", "pcm", "pkl", "raw", "rar", "sam", "tar", "tgz", "wasm", "wav", "webm", "webp", "zip",
+    "zst", "tiff", "mp3", "mp4", "ogg", "csv", "tsv", "feather", "safetensors",
+];
+
+pub fn normalize_site(site: &str) -> Result<String, String> {
+    let trimmed = site.trim().trim_end_matches('/');
+    if trimmed.is_empty() {
+        return Err("ModelScope site is empty".to_string());
+    }
+    let parsed = Url::parse(trimmed).map_err(|e| format!("Invalid ModelScope site: {}", e))?;
+    if parsed.scheme() != "http" && parsed.scheme() != "https" {
+        return Err("ModelScope site must use http or https".to_string());
+    }
+    Ok(trimmed.to_string())
+}
+
+fn api_client(token: &str) -> Result<Client, String> {
+    let mut headers = header::HeaderMap::new();
+    headers.insert(
+        header::USER_AGENT,
+        header::HeaderValue::from_static("ModelScopeDatasetUploader/1.0"),
+    );
+    headers.insert(
+        header::ACCEPT,
+        header::HeaderValue::from_static("application/json"),
+    );
+    headers.insert(
+        header::AUTHORIZATION,
+        header::HeaderValue::from_str(&format!("Bearer {}", token))
+            .map_err(|e| format!("Invalid token header: {}", e))?,
+    );
+    // The legacy /api/v1 file endpoints use a session cookie rather than bearer auth.
+    headers.insert(
+        "Cookie",
+        header::HeaderValue::from_str(&format!("m_session_id={}", token))
+            .map_err(|e| format!("Invalid cookie header: {}", e))?,
+    );
+    Client::builder()
+        .default_headers(headers)
+        .timeout(Duration::from_secs(3600))
+        .build()
+        .map_err(|e| e.to_string())
+}
+
+fn message_from(body: &Value) -> String {
+    for key in ["message", "Message", "error_description", "error", "msg"] {
+        if let Some(value) = body.get(key).and_then(|v| v.as_str()) {
+            if !value.is_empty() {
+                return value.to_string();
+            }
+        }
+    }
+    String::new()
+}
+
+/// Unwraps both the new (`success`/`data`) and legacy (`Success`/`Data`) envelopes.
+fn envelope(body: &Value, action: &str) -> Result<Value, String> {
+    if body.get("success") == Some(&Value::Bool(false))
+        || body.get("Success") == Some(&Value::Bool(false))
+    {
+        let message = message_from(body);
+        return Err(format!(
+            "{} failed: {}",
+            action,
+            if message.is_empty() { "unknown API error".to_string() } else { message }
+        ));
+    }
+    if let Some(data) = body.get("data") {
+        return Ok(data.clone());
+    }
+    if let Some(data) = body.get("Data") {
+        return Ok(data.clone());
+    }
+    Ok(body.clone())
+}
+
+async fn ensure(response: Response, action: &str) -> Result<Response, String> {
+    if response.status().is_success() {
+        return Ok(response);
+    }
+    let status = response.status();
+    let text = response.text().await.unwrap_or_default();
+    let message = serde_json::from_str::<Value>(&text)
+        .ok()
+        .map(|value| message_from(&value))
+        .filter(|value| !value.is_empty())
+        .unwrap_or(text);
+    let message: String = message.chars().take(500).collect();
+    Err(format!("{} failed ({}): {}", action, status, message))
+}
+
+async fn ensure_json(response: Response, action: &str) -> Result<Value, String> {
+    let response = ensure(response, action).await?;
+    response
+        .json::<Value>()
+        .await
+        .map_err(|e| format!("{}: invalid JSON response: {}", action, e))
+}
+
+fn emit(
+    channel: &Channel<UploadProgress>,
+    upload_id: &str,
+    progress: f64,
+    bytes_per_second: f64,
+    remaining: u64,
+    eta: f64,
+    cancelled: bool,
+) {
+    let _ = channel.send(UploadProgress {
+        upload_id: upload_id.to_string(),
+        progress,
+        bytes_per_second,
+        remaining_bytes: remaining,
+        eta_seconds: eta,
+        cancelled,
+    });
+}
+
+fn short_error(message: &str) -> String {
+    message.chars().take(220).collect()
+}
+
+// ---------------------------------------------------------------------------
+// Authentication
+// ---------------------------------------------------------------------------
+
+pub async fn whoami(token: &str, site: &str) -> Result<AuthSession, String> {
+    let base = normalize_site(site)?;
+    let token = token.trim();
+    if token.is_empty() {
+        return Err("Token is empty".to_string());
+    }
+    let client = api_client(token)?;
+    let response = client
+        .get(format!("{}/openapi/v1/users/me", base))
+        .send()
+        .await
+        .map_err(|e| format!("Could not reach ModelScope: {}", e))?;
+    let body = ensure_json(response, "Token validation").await?;
+    let data = envelope(&body, "Token validation")?;
+    let login = data
+        .get("username")
+        .or_else(|| data.get("user_name"))
+        .or_else(|| data.get("login"))
+        .or_else(|| data.get("name"))
+        .and_then(|value| value.as_str())
+        .unwrap_or("")
+        .to_string();
+    if login.is_empty() {
+        return Err("ModelScope did not return a username for this token".to_string());
+    }
+    Ok(AuthSession {
+        method: "token".to_string(),
+        token: token.to_string(),
+        login,
+        site: base,
+    })
+}
+
+// ---------------------------------------------------------------------------
+// Dataset creation
+// ---------------------------------------------------------------------------
+
+pub async fn create_dataset(
+    token: &str,
+    site: &str,
+    owner: &str,
+    name: &str,
+    license: &str,
+) -> Result<SavedDataset, String> {
+    let base = normalize_site(site)?;
+    let client = api_client(token)?;
+    let name = name.trim();
+    if name.is_empty()
+        || name.len() > 128
+        || !name
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-' || c == '_')
+    {
+        return Err("Dataset name may only contain letters, digits, dot, dash and underscore (max 128)".to_string());
+    }
+
+    let payload = json!({
+        "owner": owner,
+        "repo_name": name,
+        "visibility": "public",
+        "license": license,
+        "description": "Created with ModelScope Dataset Uploader"
+    });
+
+    let response = client
+        .post(format!("{}/openapi/v1/datasets", base))
+        .json(&payload)
+        .send()
+        .await
+        .map_err(|e| format!("Could not reach ModelScope: {}", e))?;
+
+    let body = match ensure_json(response, "Create dataset").await {
+        Ok(body) => body,
+        Err(primary) => {
+            // Some licenses are only accepted by the legacy PascalCase endpoint.
+            let legacy = json!({
+                "Owner": owner,
+                "Name": name,
+                "Visibility": 5,
+                "License": license
+            });
+            let fallback = client
+                .post(format!("{}/api/v1/datasets", base))
+                .json(&legacy)
+                .send()
+                .await
+                .map_err(|e| format!("{}; legacy fallback failed: {}", primary, e))?;
+            ensure_json(fallback, "Create dataset (legacy)")
+                .await
+                .map_err(|e| format!("{}; legacy fallback: {}", primary, e))?
+        }
+    };
+
+    let data = envelope(&body, "Create dataset")?;
+    let owner_value = data
+        .get("owner")
+        .or_else(|| data.get("Owner"))
+        .and_then(|v| v.as_str())
+        .unwrap_or(owner)
+        .to_string();
+    let name_value = data
+        .get("repo_name")
+        .or_else(|| data.get("RepoName"))
+        .or_else(|| data.get("Name"))
+        .and_then(|v| v.as_str())
+        .unwrap_or(name)
+        .to_string();
+    let id = data
+        .get("id")
+        .or_else(|| data.get("Id"))
+        .and_then(|v| v.as_str())
+        .map(str::to_string)
+        .unwrap_or_else(|| format!("{}/{}", owner_value, name_value));
+    // Open straight into the "Files and versions" tab instead of the overview.
+    let url = format!("{}/datasets/{}/{}/files", base, owner_value, name_value);
+
+    Ok(SavedDataset {
+        id,
+        name: name_value,
+        owner: owner_value,
+        license: license.to_string(),
+        url,
+        site: base,
+        file_count: 0,
+        created_at: Utc::now().to_rfc3339(),
+    })
+}
+
+// ---------------------------------------------------------------------------
+// Upload helpers
+// ---------------------------------------------------------------------------
+
+fn uses_lfs(file_name: &str, size: u64) -> bool {
+    if size > LFS_FORCE_THRESHOLD {
+        return true;
+    }
+    let extension = Path::new(file_name)
+        .extension()
+        .and_then(|value| value.to_str())
+        .unwrap_or("")
+        .to_ascii_lowercase();
+    DATASET_LFS_SUFFIX.contains(&extension.as_str())
+}
+
+async fn compute_sha256(path: &str) -> Result<String, String> {
+    let path = path.to_string();
+    tokio::task::spawn_blocking(move || {
+        use std::io::Read;
+        let mut file = std::fs::File::open(&path)
+            .map_err(|e| format!("Could not open {}: {}", path, e))?;
+        let mut hasher = Sha256::new();
+        let mut buffer = [0u8; 256 * 1024];
+        loop {
+            let read = file.read(&mut buffer).map_err(|e| e.to_string())?;
+            if read == 0 {
+                break;
+            }
+            hasher.update(&buffer[..read]);
+        }
+        Ok(format!("{:x}", hasher.finalize()))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[derive(Clone)]
+struct UploadTicket {
+    href: String,
+    headers: header::HeaderMap,
+}
+
+fn first_key<'a>(value: &'a Value, keys: &[&str]) -> Option<&'a Value> {
+    keys.iter().find_map(|key| value.get(*key))
+}
+
+/// ModelScope has answered this batch with camelCase, PascalCase and bare arrays.
+fn lfs_object(body: &Value) -> Option<&Value> {
+    let data = body.get("data").or_else(|| body.get("Data")).unwrap_or(body);
+    let objects: Option<&Vec<Value>> = if data.is_array() {
+        data.as_array()
+    } else {
+        first_key(data, &["objects", "Objects"])
+            .and_then(|value| value.as_array())
+            .or_else(|| first_key(body, &["objects", "Objects"]).and_then(|value| value.as_array()))
+    };
+    objects.and_then(|list| list.first())
+}
+
+fn ticket_from_object(object: &Value) -> Result<Option<UploadTicket>, String> {
+    let actions = first_key(object, &["actions", "Actions"]);
+    let upload = match actions.and_then(|value| first_key(value, &["upload", "Upload"])) {
+        Some(value) => value,
+        None => return Ok(None), // blob already exists remotely
+    };
+    let href = first_key(upload, &["href", "Href"])
+        .and_then(|value| value.as_str())
+        .ok_or_else(|| "Blob validation returned no upload URL".to_string())?
+        .to_string();
+
+    let mut headers = header::HeaderMap::new();
+    if let Some(map) = first_key(upload, &["header", "Header", "headers"])
+        .and_then(|value| value.as_object())
+    {
+        for (key, value) in map {
+            if let Some(text) = value.as_str() {
+                if let (Ok(name), Ok(header_value)) = (
+                    header::HeaderName::from_bytes(key.as_bytes()),
+                    header::HeaderValue::from_str(text),
+                ) {
+                    headers.insert(name, header_value);
+                }
+            }
+        }
+    }
+    Ok(Some(UploadTicket { href, headers }))
+}
+
+async fn validate_blob(
+    client: &Client,
+    base: &str,
+    owner: &str,
+    dataset: &str,
+    sha: &str,
+    size: u64,
+) -> Result<Option<UploadTicket>, String> {
+    // Different ModelScope API generations serve this at different paths.
+    let candidates = [
+        format!(
+            "{}/api/v1/repos/datasets/{}/{}/info/lfs/objects/batch",
+            base, owner, dataset
+        ),
+        format!(
+            "{}/api/v1/datasets/{}/{}/info/lfs/objects/batch",
+            base, owner, dataset
+        ),
+        format!("{}/datasets/{}/{}.git/info/lfs/objects/batch", base, owner, dataset),
+    ];
+
+    let mut last_error = "Blob validation returned no objects".to_string();
+    for url in candidates {
+        let response = client
+            .post(&url)
+            .header("Accept", "application/vnd.git-lfs+json")
+            .header("Content-Type", "application/vnd.git-lfs+json")
+            .json(&json!({
+                "operation": "upload",
+                "transfers": ["basic"],
+                "hash_algo": "sha256",
+                "objects": [{ "oid": sha, "size": size }]
+            }))
+            .send()
+            .await;
+
+        let response = match response {
+            Ok(response) => response,
+            Err(error) => {
+                last_error = format!("Blob validation failed: {}", error);
+                continue;
+            }
+        };
+        let status = response.status();
+        let text = response.text().await.unwrap_or_default();
+        if !status.is_success() {
+            let message = serde_json::from_str::<Value>(&text)
+                .ok()
+                .map(|value| message_from(&value))
+                .filter(|value| !value.is_empty())
+                .unwrap_or(text);
+            last_error = format!(
+                "Blob validation failed ({}): {}",
+                status,
+                message.chars().take(300).collect::<String>()
+            );
+            continue;
+        }
+        let body = match serde_json::from_str::<Value>(&text) {
+            Ok(body) => body,
+            Err(error) => {
+                last_error = format!("Blob validation returned invalid JSON: {}", error);
+                continue;
+            }
+        };
+        if let Some(object) = lfs_object(&body) {
+            return ticket_from_object(object);
+        }
+    }
+    Err(last_error)
+}
+
+fn is_transient(message: &str) -> bool {
+    if message.contains("cancelled") {
+        return false;
+    }
+    for code in ["(400", "(401", "(403", "(404", "(413", "(422"] {
+        if message.contains(code) {
+            return false;
+        }
+    }
+    true
+}
+
+async fn validate_blob_with_retry(
+    client: &Client,
+    base: &str,
+    owner: &str,
+    dataset: &str,
+    sha: &str,
+    size: u64,
+) -> Result<Option<UploadTicket>, String> {
+    let mut last = String::new();
+    for attempt in 0..3 {
+        match validate_blob(client, base, owner, dataset, sha, size).await {
+            Ok(ticket) => return Ok(ticket),
+            Err(error) => {
+                last = error;
+                if !is_transient(&last) || attempt == 2 {
+                    break;
+                }
+                tokio::time::sleep(Duration::from_millis(700 * (attempt as u64 + 1))).await;
+            }
+        }
+    }
+    Err(last)
+}
+
+async fn upload_blob_once(
+    client: &Client,
+    ticket: &UploadTicket,
+    token: &str,
+    file_path: &str,
+    total: u64,
+    upload_id: &str,
+    channel: &Channel<UploadProgress>,
+    speed_limit: Arc<AtomicI64>,
+    cancel: Arc<AtomicBool>,
+) -> Result<(), String> {
+    let mut file = tokio::fs::File::open(file_path)
+        .await
+        .map_err(|e| format!("Could not open {}: {}", file_path, e))?;
+
+    let (tx, rx) = tokio::sync::mpsc::channel::<Result<Vec<u8>, std::io::Error>>(4);
+    let progress = channel.clone();
+    let id = upload_id.to_string();
+    let cancel_task = cancel.clone();
+    let limit_task = speed_limit.clone();
+
+    let reader = tokio::spawn(async move {
+        let started = Instant::now();
+        let mut copied: u64 = 0;
+        let mut window: u64 = 0;
+        let mut last_report = Instant::now();
+
+        loop {
+            if cancel_task.load(Ordering::Relaxed) {
+                emit(&progress, &id, copied as f64 * 100.0 / total.max(1) as f64, 0.0, 0, 0.0, true);
+                return copied;
+            }
+            let mut buffer = vec![0u8; CHUNK_SIZE];
+            let read = match file.read(&mut buffer).await {
+                Ok(0) => break,
+                Ok(read) => read,
+                Err(error) => {
+                    let _ = tx.send(Err(error)).await;
+                    return copied;
+                }
+            };
+            buffer.truncate(read);
+
+            let limit = limit_task.load(Ordering::Relaxed);
+            if limit > 0 {
+                let expected_ms = copied as f64 * 1000.0 / limit as f64;
+                let elapsed_ms = started.elapsed().as_secs_f64() * 1000.0;
+                if expected_ms > elapsed_ms {
+                    tokio::time::sleep(Duration::from_millis((expected_ms - elapsed_ms) as u64)).await;
+                }
+            }
+
+            copied += read as u64;
+            window += read as u64;
+            if tx.send(Ok(buffer)).await.is_err() {
+                return copied;
+            }
+
+            let now = Instant::now();
+            let seconds = now.duration_since(last_report).as_secs_f64();
+            if seconds >= PROGRESS_INTERVAL || copied >= total {
+                let bytes_per_second = if seconds > 0.0 { window as f64 / seconds } else { 0.0 };
+                let remaining = total.saturating_sub(copied);
+                emit(
+                    &progress,
+                    &id,
+                    copied as f64 * 100.0 / total.max(1) as f64,
+                    bytes_per_second,
+                    remaining,
+                    if bytes_per_second > 0.0 { remaining as f64 / bytes_per_second } else { 0.0 },
+                    false,
+                );
+                last_report = now;
+                window = 0;
+            }
+        }
+        emit(&progress, &id, 100.0, 0.0, 0, 0.0, false);
+        copied
+    });
+
+    let stream = stream::unfold(rx, |mut receiver| async move {
+        receiver.recv().await.map(|item| (item, receiver))
+    });
+    let body = Body::wrap_stream(stream);
+
+    let mut request = client
+        .put(ticket.href.clone())
+        .header(header::CONTENT_LENGTH, total)
+        .header(header::AUTHORIZATION, format!("Bearer {}", token))
+        .header("Cookie", format!("m_session_id={}", token));
+    for (name, value) in ticket.headers.iter() {
+        request = request.header(name.clone(), value.clone());
+    }
+
+    let response = request
+        .body(body)
+        .send()
+        .await
+        .map_err(|e| format!("Blob upload failed: {}", e))?;
+    let response = ensure(response, "Blob upload").await?;
+    let _ = response.text().await;
+
+    let copied = reader.await.unwrap_or(0);
+    if cancel.load(Ordering::Relaxed) {
+        return Err("cancelled".to_string());
+    }
+    if copied < total {
+        return Err(format!("Blob upload stopped early ({} of {} bytes)", copied, total));
+    }
+    Ok(())
+}
+
+async fn upload_blob_with_retry(
+    client: &Client,
+    ticket: &UploadTicket,
+    token: &str,
+    file_path: &str,
+    total: u64,
+    upload_id: &str,
+    channel: &Channel<UploadProgress>,
+    speed_limit: Arc<AtomicI64>,
+    cancel: Arc<AtomicBool>,
+) -> Result<(), String> {
+    let mut last = String::new();
+    for attempt in 0..3 {
+        if cancel.load(Ordering::Relaxed) {
+            return Err("cancelled".to_string());
+        }
+        match upload_blob_once(
+            client, ticket, token, file_path, total, upload_id, channel,
+            speed_limit.clone(), cancel.clone(),
+        )
+        .await
+        {
+            Ok(()) => return Ok(()),
+            Err(error) => {
+                last = error;
+                if !is_transient(&last) || attempt == 2 {
+                    break;
+                }
+                tokio::time::sleep(Duration::from_millis(900 * (attempt as u64 + 1))).await;
+            }
+        }
+    }
+    Err(last)
+}
+
+async fn commit_operation(
+    client: &Client,
+    base: &str,
+    owner: &str,
+    dataset: &str,
+    operation: Value,
+) -> Result<(), String> {
+    let url = format!(
+        "{}/api/v1/repos/datasets/{}/{}/commit/master",
+        base, owner, dataset
+    );
+    let mut last = String::new();
+    for attempt in 0..3 {
+        let request = client.post(&url).json(&json!({
+            "commit_message": "Upload files with ModelScope Dataset Uploader",
+            "actions": [operation.clone()]
+        }));
+        match request.send().await {
+            Ok(response) => {
+                let retry_after = response
+                    .headers()
+                    .get(header::RETRY_AFTER)
+                    .and_then(|value| value.to_str().ok())
+                    .and_then(|value| value.parse::<u64>().ok())
+                    .unwrap_or(0);
+                let status = response.status();
+                let body = response.text().await.unwrap_or_default();
+                if status.is_success() {
+                    if let Ok(value) = serde_json::from_str::<Value>(&body) {
+                        if value.get("success") == Some(&Value::Bool(false))
+                            || value.get("Success") == Some(&Value::Bool(false))
+                        {
+                            let message = message_from(&value);
+                            return Err(format!("Commit failed: {}", message));
+                        }
+                    }
+                    return Ok(());
+                }
+                let parsed = serde_json::from_str::<Value>(&body)
+                    .ok()
+                    .map(|value| message_from(&value))
+                    .filter(|value| !value.is_empty())
+                    .unwrap_or(body);
+                last = format!("Commit failed ({}): {}", status, parsed.chars().take(300).collect::<String>());
+                if !is_transient(&last) || attempt == 2 {
+                    break;
+                }
+                let delay = if retry_after > 0 {
+                    Duration::from_secs(retry_after.min(30))
+                } else {
+                    Duration::from_millis(800 * (attempt as u64 + 1))
+                };
+                tokio::time::sleep(delay).await;
+            }
+            Err(error) => {
+                last = format!("Commit failed: {}", error);
+                if attempt == 2 {
+                    break;
+                }
+                tokio::time::sleep(Duration::from_millis(800 * (attempt as u64 + 1))).await;
+            }
+        }
+    }
+    Err(last)
+}
+
+#[allow(clippy::too_many_arguments)]
+pub async fn upload_file(
+    upload_id: &str,
+    token: &str,
+    site: &str,
+    owner: &str,
+    dataset: &str,
+    file_path: &str,
+    file_name: &str,
+    channel: Channel<UploadProgress>,
+    speed_limit: Arc<AtomicI64>,
+    cancel: Arc<AtomicBool>,
+) -> Result<u64, String> {
+    let base = normalize_site(site)?;
+    let client = api_client(token)?;
+    let total = tokio::fs::metadata(file_path)
+        .await
+        .map_err(|e| format!("Could not read {}: {}", file_name, e))?
+        .len();
+    let sha = compute_sha256(file_path).await?;
+    let lfs = uses_lfs(file_name, total);
+    let id = upload_id.to_string();
+
+    let inline_operation = || async {
+        let bytes = tokio::fs::read(file_path)
+            .await
+            .map_err(|e| format!("Could not read {}: {}", file_name, e))?;
+        for progress in [20.0, 60.0, 95.0] {
+            emit(&channel, &id, progress, 0.0, total, 0.0, false);
+        }
+        Ok::<Value, String>(json!({
+            "action": "create",
+            "path": file_name,
+            "type": "normal",
+            "size": total,
+            "sha256": "",
+            "content": BASE64.encode(&bytes),
+            "encoding": "base64"
+        }))
+    };
+
+    let operation: Value = if lfs {
+        match validate_blob_with_retry(&client, &base, owner, dataset, &sha, total).await {
+            Ok(Some(ticket)) => {
+                upload_blob_with_retry(
+                    &client, &ticket, token, file_path, total, upload_id, &channel, speed_limit, cancel,
+                )
+                .await?;
+                json!({
+                    "action": "create",
+                    "path": file_name,
+                    "type": "lfs",
+                    "size": total,
+                    "sha256": sha,
+                    "content": "",
+                    "encoding": ""
+                })
+            }
+            Ok(None) => {
+                emit(&channel, &id, 100.0, 0.0, 0, 0.0, false);
+                json!({
+                    "action": "create",
+                    "path": file_name,
+                    "type": "lfs",
+                    "size": total,
+                    "sha256": sha,
+                    "content": "",
+                    "encoding": ""
+                })
+            }
+            Err(_error) if total <= 5 * 1024 * 1024 => {
+                // Some sites reject LFS batching for small binary files. Falling
+                // back to an inline commit still gets the file onto ModelScope.
+                inline_operation().await?
+            }
+            Err(error) => return Err(error),
+        }
+    } else {
+        inline_operation().await?
+    };
+
+    commit_operation(&client, &base, owner, dataset, operation).await?;
+    emit(&channel, &id, 100.0, 0.0, 0, 0.0, false);
+    Ok(total)
+}
+
+pub fn file_info(path: &str) -> Result<(String, u64), String> {
+    let meta = std::fs::metadata(path).map_err(|e| format!("Could not read {}: {}", path, e))?;
+    let name = Path::new(path)
+        .file_name()
+        .and_then(|value| value.to_str())
+        .unwrap_or(path)
+        .to_string();
+    Ok((name, meta.len()))
+}
+
+pub fn expand_paths(paths: Vec<String>) -> Result<Vec<String>, String> {
+    fn walk(path: &Path, output: &mut Vec<String>) -> Result<(), String> {
+        if path.is_file() {
+            output.push(path.to_string_lossy().to_string());
+            return Ok(());
+        }
+        let entries = std::fs::read_dir(path)
+            .map_err(|e| format!("Could not read folder {}: {}", path.display(), e))?;
+        for entry in entries {
+            let entry = entry.map_err(|e| e.to_string())?;
+            let child = entry.path();
+            if child.is_dir() {
+                walk(&child, output)?;
+            } else if child.is_file() {
+                output.push(child.to_string_lossy().to_string());
+            }
+        }
+        Ok(())
+    }
+
+    let mut output = Vec::new();
+    for path in paths {
+        walk(Path::new(&path), &mut output)?;
+    }
+    output.sort();
+    Ok(output)
+}
+
+/// Exposed for a short human-readable error in the UI.
+pub fn describe(error: &str) -> String {
+    short_error(error)
+}

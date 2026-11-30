@@ -1,0 +1,648 @@
+import { create } from "zustand";
+import { listen } from "@tauri-apps/api/event";
+import { getCurrentWindow } from "@tauri-apps/api/window";
+import { open as openDialog } from "@tauri-apps/plugin-dialog";
+import { writeText } from "@tauri-apps/plugin-clipboard-manager";
+import { openUrl } from "@tauri-apps/plugin-opener";
+
+import { api, progressChannel } from "./lib/api";
+import { isTauri } from "./lib/tauri";
+import { errorMessage, formatSize } from "./lib/format";
+import { LICENSE_SPDX, normalizeDatasetName, randomDatasetName, randomLicense } from "./lib/names";
+import {
+  STATUS_NUMBERS,
+  type AuthSession,
+  type HistoryEntry,
+  type SavedAccount,
+  type SavedDataset,
+  type Settings,
+  type SetupFile,
+  type SuccessState,
+  type Toast,
+  type UploadFilter,
+  type UploadItem,
+  type UploadProgressPayload,
+  type UploadStatus,
+  type ViewId,
+} from "./types";
+
+const DEFAULT_SETTINGS: Settings = {
+  RunAtStartup: false,
+  MinimizeToTray: false,
+  CloseToTray: false,
+  SpeedLimitEnabled: false,
+  SpeedLimitKBps: 1024,
+  Site: "https://www.modelscope.ai",
+};
+
+let activeId: string | null = null;
+let pendingIds: string[] = [];
+let progressFrame = 0;
+let pendingProgress: UploadProgressPayload | null = null;
+let initialized = false;
+
+/** Coalesces progress events into at most one React update per paint. */
+function scheduleProgress(payload: UploadProgressPayload) {
+  pendingProgress = payload;
+  if (progressFrame) return;
+  progressFrame = requestAnimationFrame(() => {
+    progressFrame = 0;
+    const value = pendingProgress;
+    pendingProgress = null;
+    if (value) useStore.getState().applyProgress(value);
+  });
+}
+
+function newId(): string {
+  return typeof crypto !== "undefined" && "randomUUID" in crypto
+    ? crypto.randomUUID()
+    : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+}
+
+function toHistoryEntry(item: UploadItem): HistoryEntry {
+  return {
+    FilePath: item.filePath,
+    FileName: item.fileName,
+    DatasetName: item.datasetName,
+    Namespace: item.namespace,
+    Site: item.site,
+    FileSizeBytes: item.fileSizeBytes,
+    Progress: item.progress,
+    Status: STATUS_NUMBERS[item.status],
+    ErrorMessage: item.errorMessage,
+    FinishedAt: new Date().toISOString(),
+  };
+}
+
+interface AppState {
+  session: AuthSession | null;
+  accounts: SavedAccount[];
+  settings: Settings;
+  history: HistoryEntry[];
+  datasets: SavedDataset[];
+  uploads: UploadItem[];
+
+  view: ViewId;
+  filter: UploadFilter;
+  theme: "dark" | "light";
+  privacyMode: boolean;
+  searchQuery: string;
+  dragging: boolean;
+  signingIn: boolean;
+  loginStatus: string;
+  setupFiles: SetupFile[] | null;
+  setupName: string;
+  setupLicense: string;
+  creatingDataset: boolean;
+  success: SuccessState | null;
+  toasts: Toast[];
+
+  initialize: () => Promise<void>;
+  setView: (view: ViewId) => void;
+  setSearchQuery: (query: string) => void;
+  setFilter: (filter: UploadFilter) => void;
+  setTheme: (theme: "dark" | "light") => void;
+  togglePrivacy: () => void;
+
+  loginWithToken: (token: string, site: string) => Promise<void>;
+  switchAccount: (account: SavedAccount) => Promise<void>;
+  removeSavedAccount: (token: string) => Promise<void>;
+  logout: () => void;
+
+  openFilePicker: () => Promise<void>;
+  openFolderPicker: () => Promise<void>;
+  addFilesFromPaths: (paths: string[]) => Promise<void>;
+  setSetupName: (name: string) => void;
+  randomName: () => void;
+  setSetupLicense: (license: string) => void;
+  cancelSetup: () => void;
+  startSetup: () => Promise<void>;
+
+  enqueue: (id: string) => void;
+  processQueue: () => void;
+  runUpload: (id: string) => Promise<void>;
+  applyProgress: (payload: UploadProgressPayload) => void;
+  pauseUpload: (id: string) => void;
+  resumeUpload: (id: string) => void;
+  retryUpload: (id: string) => void;
+  cancelUploadById: (id: string) => void;
+  removeUpload: (id: string) => void;
+  clearFinished: () => void;
+  clearAll: () => void;
+
+  saveSettings: (patch: Partial<Settings>) => Promise<void>;
+  copyLink: (link: string) => Promise<void>;
+  openLink: (link: string) => Promise<void>;
+  dismissSuccess: () => void;
+  uploadAnother: () => void;
+  addToast: (title: string, message: string, link?: string) => void;
+  removeToast: (id: string) => void;
+}
+
+export const useStore = create<AppState>((set, get) => ({
+  session: null,
+  accounts: [],
+  settings: DEFAULT_SETTINGS,
+  history: [],
+  datasets: [],
+  uploads: [],
+
+  view: "uploader",
+  filter: "all",
+  theme: "dark",
+  privacyMode: localStorage.getItem("msdu.privacy") !== "off",
+  searchQuery: "",
+  dragging: false,
+  signingIn: false,
+  loginStatus: "Enter a ModelScope SDK token to connect your account.",
+  setupFiles: null,
+  setupName: randomDatasetName(),
+  setupLicense: randomLicense(),
+  creatingDataset: false,
+  success: null,
+  toasts: [],
+
+  async initialize() {
+    if (initialized) return;
+    initialized = true;
+
+    try {
+      const [settings, accounts, history, datasets] = await Promise.all([
+        api.getSettings(),
+        api.getAccounts(),
+        api.getHistory(),
+        api.getDatasets(),
+      ]);
+      const storedTheme = localStorage.getItem("msdu.theme") as "dark" | "light" | null;
+      const normalizedDatasets = datasets.map((dataset) => {
+        const clean = dataset.Url.replace(/\/$/, "");
+        return {
+          ...dataset,
+          Url: clean.endsWith("/files") ? clean : `${clean}/files`,
+        };
+      });
+      set({
+        settings,
+        accounts,
+        history,
+        datasets: normalizedDatasets,
+        theme: storedTheme === "light" ? "light" : "dark",
+      });
+
+      const last = accounts[0];
+      if (last?.Token) {
+        const session: AuthSession = {
+          method: last.Method || "token",
+          token: last.Token,
+          login: last.Login,
+          site: last.Site || settings.Site || DEFAULT_SETTINGS.Site,
+        };
+        set({ session, loginStatus: `Restored ${session.login}. Verifying token…` });
+        // Revalidate in the background. A revoked token drops back to the login screen.
+        void api.validateToken(session.token, session.site).then(
+          (valid) => set({ session: valid, loginStatus: `Connected as ${valid.login}.` }),
+          (error: unknown) => {
+            const message = errorMessage(error);
+            const rejected = message.includes("(401") || message.includes("(403") || /invalid token|unauthor/i.test(message);
+            if (rejected) {
+              set({ session: null, loginStatus: "Your saved token is no longer valid. Sign in again." });
+            } else {
+              set({ loginStatus: "Using your saved session. Could not revalidate right now." });
+            }
+          },
+        );
+      }
+    } catch (error) {
+      get().addToast("Could not load local data", errorMessage(error));
+    }
+
+    if (isTauri()) {
+      await listen<{ paths: string[] }>("msdu-open-files", (event) => {
+        if (event.payload?.paths?.length) void get().addFilesFromPaths(event.payload.paths);
+      });
+
+      const window = getCurrentWindow();
+      await window.onDragDropEvent((event) => {
+        const payload = event.payload;
+        if (payload.type === "enter" || payload.type === "over") set({ dragging: true });
+        else if (payload.type === "leave") set({ dragging: false });
+        else if (payload.type === "drop") {
+          set({ dragging: false });
+          if (!get().session) return;
+          void get().addFilesFromPaths(payload.paths);
+        }
+      });
+    }
+  },
+
+  setView: (view) => set({ view }),
+  setSearchQuery: (query) => set({ searchQuery: query }),
+  setFilter: (filter) => set({ filter }),
+  setTheme: (theme) => {
+    localStorage.setItem("msdu.theme", theme);
+    set({ theme });
+  },
+  togglePrivacy: () => {
+    const privacyMode = !get().privacyMode;
+    localStorage.setItem("msdu.privacy", privacyMode ? "on" : "off");
+    set({ privacyMode });
+  },
+
+  async loginWithToken(token, site) {
+    const trimmed = token.trim();
+    if (!trimmed) {
+      set({ loginStatus: "Paste your ModelScope SDK token first." });
+      return;
+    }
+    set({ signingIn: true, loginStatus: "Validating token with ModelScope…" });
+    try {
+      const session = await api.validateToken(trimmed, site);
+      const accounts = await api.addAccount("token", session.login, session.token, site);
+      set({
+        session,
+        accounts,
+        loginStatus: `Connected as ${session.login}.`,
+        settings: { ...get().settings, Site: site },
+      });
+      await api.saveSettings({ ...get().settings, Site: site }).catch(() => undefined);
+      get().addToast("Connected to ModelScope", `${session.login} · ${new URL(site).hostname}`);
+    } catch (error) {
+      set({ loginStatus: `Validation failed: ${errorMessage(error)}` });
+    } finally {
+      set({ signingIn: false });
+    }
+  },
+
+  async switchAccount(account) {
+    set({ view: "uploader" });
+    try {
+      const session = await api.validateToken(account.Token, account.Site || get().settings.Site);
+      set({ session });
+    } catch {
+      set({
+        session: {
+          method: account.Method || "token",
+          token: account.Token,
+          login: account.Login,
+          site: account.Site || get().settings.Site,
+        },
+      });
+    }
+  },
+
+  async removeSavedAccount(token) {
+    set({ accounts: await api.removeAccount(token) });
+  },
+
+  logout() {
+    set({ session: null, uploads: [], success: null });
+  },
+
+  async openFilePicker() {
+    const picked = await openDialog({
+      multiple: true,
+      filters: [{ name: "All files", extensions: ["*"] }],
+    });
+    if (!picked || !picked.length) return;
+    await get().addFilesFromPaths(picked);
+  },
+
+  async openFolderPicker() {
+    const picked = await openDialog({ directory: true, multiple: true });
+    if (!picked || !picked.length) return;
+    const paths = await api.expandPaths(picked as string[]);
+    if (!paths.length) {
+      get().addToast("Folder is empty", "No files were found in the selected folder.");
+      return;
+    }
+    await get().addFilesFromPaths(paths);
+  },
+
+  async addFilesFromPaths(paths) {
+    if (!paths.length) return;
+    const files = await Promise.all(
+      paths.map(async (path) => {
+        const [name, size] = await api.fileInfo(path);
+        return { path, name, sizeText: formatSize(size), sizeBytes: size };
+      }),
+    );
+    set({
+      setupFiles: files,
+      setupName: randomDatasetName(),
+      setupLicense: randomLicense(),
+      success: null,
+      view: "uploader",
+    });
+  },
+
+  setSetupName: (name) => set({ setupName: name }),
+  randomName: () => set({ setupName: randomDatasetName() }),
+  setSetupLicense: (license) => set({ setupLicense: license }),
+  cancelSetup: () => set({ setupFiles: null }),
+
+  async startSetup() {
+    const files = get().setupFiles;
+    const session = get().session;
+    if (!files?.length || !session || get().creatingDataset) return;
+
+    const name = normalizeDatasetName(get().setupName) || randomDatasetName();
+    const license = get().setupLicense;
+    set({ creatingDataset: true });
+    try {
+      const spdx = LICENSE_SPDX[license as keyof typeof LICENSE_SPDX] ?? license.toLowerCase();
+      const dataset = await api.createDataset({
+        token: session.token,
+        site: session.site,
+        owner: session.login,
+        name,
+        license: spdx,
+      });
+      const datasets = await api.recordDataset(dataset);
+      const items: UploadItem[] = files.map((file) => ({
+        id: newId(),
+        filePath: file.path,
+        fileName: file.name,
+        fileSizeBytes: file.sizeBytes,
+        datasetName: dataset.Name || name,
+        namespace: dataset.Owner || session.login,
+        license,
+        site: session.site,
+        progress: 0,
+        status: "queued",
+        bytesPerSecond: 0,
+        remainingBytes: 0,
+        etaSeconds: 0,
+        errorMessage: "",
+        datasetUrl: dataset.Url || `${session.site}/datasets/${session.login}/${name}/files`,
+      }));
+      set((state) => ({
+        uploads: [...state.uploads, ...items],
+        datasets,
+        setupFiles: null,
+        setupName: randomDatasetName(),
+        setupLicense: randomLicense(),
+        filter: "all",
+      }));
+      items.forEach((item) => get().enqueue(item.id));
+      get().addToast(
+        "Dataset created",
+        `${dataset.Owner}/${dataset.Name} is public and ready for files.`,
+        items[0].datasetUrl,
+      );
+    } catch (error) {
+      get().addToast("Could not create dataset", errorMessage(error));
+    } finally {
+      set({ creatingDataset: false });
+    }
+  },
+
+  enqueue(id) {
+    if (!pendingIds.includes(id)) pendingIds.push(id);
+    set((state) => ({
+      uploads: state.uploads.map((item) =>
+        item.id === id && (item.status === "paused" || item.status === "failed")
+          ? { ...item, status: "queued" as UploadStatus, errorMessage: "" }
+          : item,
+      ),
+    }));
+    get().processQueue();
+  },
+
+  processQueue() {
+    if (activeId || pendingIds.length === 0) return;
+    const id = pendingIds.shift()!;
+    const item = get().uploads.find((upload) => upload.id === id);
+    if (!item || ["completed", "canceled"].includes(item.status)) {
+      get().processQueue();
+      return;
+    }
+    activeId = id;
+    void get().runUpload(id);
+  },
+
+  async runUpload(id) {
+    const started = get().uploads.find((item) => item.id === id);
+    const session = get().session;
+    if (!started || !session) {
+      activeId = null;
+      get().processQueue();
+      return;
+    }
+
+    set((state) => ({
+      uploads: state.uploads.map((item) =>
+        item.id === id
+          ? {
+              ...item,
+              status: "uploading" as UploadStatus,
+              errorMessage: "",
+              progress: 0,
+              startedAt: Date.now(),
+            }
+          : item,
+      ),
+    }));
+
+    try {
+      const channel = progressChannel();
+      channel.onmessage = (payload) => scheduleProgress(payload);
+      await api.uploadFile({
+        uploadId: id,
+        token: session.token,
+        site: session.site,
+        owner: started.namespace,
+        datasetName: started.datasetName,
+        filePath: started.filePath,
+        fileName: started.fileName,
+        channel,
+      });
+
+      const current = get().uploads.find((item) => item.id === id);
+      if (!current || ["canceled", "paused"].includes(current.status)) return;
+
+      set((state) => ({
+        uploads: state.uploads.map((item) =>
+          item.id === id
+            ? {
+                ...item,
+                status: "completed" as UploadStatus,
+                progress: 100,
+                bytesPerSecond: 0,
+                remainingBytes: 0,
+                etaSeconds: 0,
+              }
+            : item,
+        ),
+      }));
+
+      const finished = get().uploads.find((item) => item.id === id)!;
+      set({ history: await api.recordHistory(toHistoryEntry(finished)) });
+      const moreWork = get().uploads.some((item) =>
+        ["queued", "uploading", "paused"].includes(item.status),
+      );
+      if (!moreWork) {
+        set({
+          success: {
+            datasetName: finished.datasetName,
+            namespace: finished.namespace,
+            url: finished.datasetUrl,
+            fileName: finished.fileName,
+          },
+        });
+      }
+      get().addToast("Upload complete", `${finished.fileName} → ${finished.datasetName}`, finished.datasetUrl);
+    } catch (error) {
+      const message = errorMessage(error);
+      if (message === "cancelled") return;
+      const current = get().uploads.find((item) => item.id === id);
+      if (current && current.status !== "canceled") {
+        set((state) => ({
+          uploads: state.uploads.map((item) =>
+            item.id === id
+              ? {
+                  ...item,
+                  status: "failed" as UploadStatus,
+                  errorMessage: message,
+                  bytesPerSecond: 0,
+                  etaSeconds: 0,
+                }
+              : item,
+          ),
+        }));
+        const failed = get().uploads.find((item) => item.id === id);
+        if (failed) {
+          set({ history: await api.recordHistory(toHistoryEntry(failed)).catch(() => get().history) });
+        }
+        get().addToast("Upload failed", `${started.fileName}: ${message}`);
+      }
+    } finally {
+      if (activeId === id) activeId = null;
+      get().processQueue();
+    }
+  },
+
+  applyProgress(payload) {
+    const current = get().uploads.find((item) => item.id === payload.uploadId);
+    if (!current || current.status !== "uploading") return;
+    set((state) => ({
+      uploads: state.uploads.map((item) =>
+        item.id === payload.uploadId
+          ? {
+              ...item,
+              progress: Math.max(0, Math.min(100, payload.progress)),
+              bytesPerSecond: payload.bytesPerSecond,
+              remainingBytes: payload.remainingBytes,
+              etaSeconds: payload.etaSeconds,
+            }
+          : item,
+      ),
+    }));
+  },
+
+  pauseUpload(id) {
+    pendingIds = pendingIds.filter((pending) => pending !== id);
+    set((state) => ({
+      uploads: state.uploads.map((item) => (item.id === id ? { ...item, status: "paused" as UploadStatus } : item)),
+    }));
+    if (activeId === id) void api.cancelUpload(id);
+  },
+
+  resumeUpload(id) {
+    const item = get().uploads.find((upload) => upload.id === id);
+    if (!item) return;
+    set((state) => ({
+      uploads: state.uploads.map((upload) =>
+        upload.id === id
+          ? { ...upload, progress: 0, errorMessage: "", bytesPerSecond: 0, etaSeconds: 0 }
+          : upload,
+      ),
+    }));
+    get().enqueue(id);
+  },
+
+  retryUpload(id) {
+    get().resumeUpload(id);
+  },
+
+  cancelUploadById(id) {
+    pendingIds = pendingIds.filter((pending) => pending !== id);
+    set((state) => ({
+      uploads: state.uploads.map((item) => (item.id === id ? { ...item, status: "canceled" as UploadStatus } : item)),
+    }));
+    if (activeId === id) void api.cancelUpload(id);
+  },
+
+  removeUpload(id) {
+    pendingIds = pendingIds.filter((pending) => pending !== id);
+    const item = get().uploads.find((upload) => upload.id === id);
+    if (activeId === id) void api.cancelUpload(id);
+    set((state) => ({ uploads: state.uploads.filter((upload) => upload.id !== id) }));
+    if (item) void api.removeHistory(item.filePath, item.datasetName).then((history) => set({ history }));
+  },
+
+  clearFinished() {
+    const finished = get().uploads.filter((item) =>
+      ["completed", "failed", "canceled"].includes(item.status),
+    );
+    for (const item of finished) void api.removeHistory(item.filePath, item.datasetName);
+    const ids = new Set(finished.map((item) => item.id));
+    pendingIds = pendingIds.filter((id) => !ids.has(id));
+    set((state) => ({
+      uploads: state.uploads.filter((item) => !ids.has(item.id)),
+      history: state.history.filter((entry) => !ids.has(`${entry.FilePath}:${entry.DatasetName}`)),
+    }));
+    get().addToast("Finished uploads cleared", `${finished.length} item(s) removed from the queue.`);
+  },
+
+  async clearAll() {
+    if (activeId) void api.cancelUpload(activeId);
+    pendingIds = [];
+    set({ uploads: [], history: await api.clearHistory() });
+    get().addToast("Upload list cleared", "All uploads and saved history were removed.");
+  },
+
+  async saveSettings(patch) {
+    const settings = { ...get().settings, ...patch };
+    set({ settings });
+    try {
+      await api.saveSettings(settings);
+      if (patch.Site && get().session) {
+        set({ session: { ...get().session!, site: patch.Site } });
+      }
+    } catch (error) {
+      get().addToast("Could not save settings", errorMessage(error));
+    }
+  },
+
+  async copyLink(link) {
+    await writeText(link).catch(() => undefined);
+    get().addToast("Link copied", link);
+  },
+
+  async openLink(link) {
+    try {
+      await openUrl(link);
+    } catch (error) {
+      get().addToast("Could not open link", errorMessage(error));
+    }
+  },
+
+  dismissSuccess() {
+    set({ success: null });
+  },
+
+  uploadAnother() {
+    set({ success: null, view: "uploader" });
+    void get().openFilePicker();
+  },
+
+  addToast(title, message, link) {
+    const toast: Toast = { id: newId(), title, message, link };
+    set((state) => ({ toasts: [...state.toasts, toast] }));
+    setTimeout(() => get().removeToast(toast.id), 6500);
+  },
+
+  removeToast(id) {
+    set((state) => ({ toasts: state.toasts.filter((toast) => toast.id !== id) }));
+  },
+}));

@@ -1,0 +1,135 @@
+import { openUrl } from "@tauri-apps/plugin-opener";
+import { CheckCircle2, ExternalLink, Globe2, KeyRound, LogOut, ShieldCheck } from "lucide-react";
+
+import { BrandMark } from "./layout/Brand";
+
+import { useStore } from "../store";
+import { secureToken } from "../lib/format";
+import { SITES } from "../types";
+import { Button, Card, Toggle } from "./ui";
+
+export function SettingsView() {
+  const session = useStore((state) => state.session);
+  const settings = useStore((state) => state.settings);
+  const saveSettings = useStore((state) => state.saveSettings);
+  const privacyMode = useStore((state) => state.privacyMode);
+  const togglePrivacy = useStore((state) => state.togglePrivacy);
+  const logout = useStore((state) => state.logout);
+  const site = session?.site ?? settings.Site;
+
+  return (
+    <div className="mx-auto w-full max-w-[1440px] px-7 py-6">
+      <div>
+        <h1 className="text-[22px] font-semibold tracking-[-0.025em] text-ink">Account &amp; settings</h1>
+        <p className="mt-1 text-[12px] text-muted">Connection, token and local preferences.</p>
+      </div>
+
+      <div className="mt-4 grid gap-3 lg:grid-cols-2">
+        <Card className="p-5">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <h3 className="text-[13px] font-semibold text-ink">ModelScope connection</h3>
+              <p className="mt-0.5 text-[11px] text-muted">Tokens are site-specific</p>
+            </div>
+            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-accent-soft text-accent">
+              <Globe2 className="h-4 w-4" />
+            </div>
+          </div>
+
+          <div className="mt-4 grid grid-cols-1 gap-2">
+            {SITES.map((item) => (
+              <button
+                key={item.value}
+                type="button"
+                onClick={() => void saveSettings({ Site: item.value })}
+                className={`flex h-10 items-center justify-center gap-2 rounded-lg border text-[12px] font-medium transition-colors ${
+                  site === item.value
+                    ? "border-accent/40 bg-accent-soft/70 text-accent"
+                    : "border-line bg-canvas text-muted hover:border-accent/25 hover:text-ink"
+                }`}
+              >
+                <span className={`h-1.5 w-1.5 rounded-full ${site === item.value ? "bg-accent" : "bg-faint"}`} />
+                {item.label}
+              </button>
+            ))}
+          </div>
+
+          <div className="mt-4 flex items-center justify-between rounded-lg border border-line bg-canvas px-3 py-2.5">
+            <div className="flex items-center gap-2">
+              <KeyRound className="h-3.5 w-3.5 text-muted" />
+              <span className="font-mono text-[11px] text-ink">{secureToken(session?.token ?? "", privacyMode)}</span>
+            </div>
+            <span className="inline-flex items-center gap-1 text-[10px] font-medium text-success">
+              <CheckCircle2 className="h-3.5 w-3.5" /> Validated
+            </span>
+          </div>
+
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
+            <button
+              type="button"
+              onClick={() => void openUrl(`${site.replace(/\/$/, "")}/my/myaccesstoken`).catch(() => undefined)}
+              className="inline-flex items-center gap-1 text-[11px] text-accent hover:underline"
+            >
+              <ExternalLink className="h-3 w-3" /> Manage SDK tokens
+            </button>
+            <Button variant="secondary" size="sm" onClick={logout}>
+              <LogOut className="h-3.5 w-3.5" /> Sign out
+            </Button>
+          </div>
+        </Card>
+
+        <Card className="p-5">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <h3 className="text-[13px] font-semibold text-ink">Privacy &amp; preferences</h3>
+              <p className="mt-0.5 text-[11px] text-muted">Stored locally on this device</p>
+            </div>
+            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-raised text-muted">
+              <ShieldCheck className="h-4 w-4" />
+            </div>
+          </div>
+
+          <div className="mt-4 flex items-center justify-between rounded-lg border border-line bg-canvas px-3 py-2.5">
+            <div>
+              <p className="text-[11px] font-medium text-ink">Privacy mode</p>
+              <p className="mt-0.5 text-[10px] text-muted">Hide tokens in the interface</p>
+            </div>
+            <Toggle on={privacyMode} onChange={togglePrivacy} label="Privacy mode" />
+          </div>
+
+          <div className="mt-2 flex items-center justify-between rounded-lg border border-line bg-canvas px-3 py-2.5">
+            <div>
+              <p className="text-[11px] font-medium text-ink">Speed limit</p>
+              <p className="mt-0.5 text-[10px] text-muted">Cap throughput per worker</p>
+            </div>
+            <Toggle
+              on={settings.SpeedLimitEnabled}
+              onChange={() => void saveSettings({ SpeedLimitEnabled: !settings.SpeedLimitEnabled })}
+              label="Speed limit"
+            />
+          </div>
+
+          <div className="mt-4 rounded-lg border border-line bg-raised/60 px-3 py-2.5">
+            <p className="text-[10px] leading-relaxed text-muted">
+              Session tokens live in the app data directory and are never sent anywhere except the ModelScope
+              endpoint selected above. UI preferences use browser localStorage.
+            </p>
+          </div>
+        </Card>
+
+        <Card className="flex flex-wrap items-center gap-4 px-5 py-4 lg:col-span-2">
+          <BrandMark className="h-9 w-9 rounded-[10px]" />
+          <div className="min-w-0 flex-1">
+            <p className="text-[13px] font-semibold text-ink">ModelScope Dataset Uploader</p>
+            <p className="mt-0.5 text-[11px] text-muted">
+              Developed by <span className="font-medium text-accent">Navmansh sen</span> · v1.0.0 · Tauri 2 + React
+            </p>
+          </div>
+          <span className="rounded-full border border-line bg-canvas px-2.5 py-1 font-mono text-[10px] text-faint">
+            CREDIT · NAVMANSH SEN
+          </span>
+        </Card>
+      </div>
+    </div>
+  );
+}

@@ -1,0 +1,127 @@
+export type UploadStatus =
+  | "queued"
+  | "uploading"
+  | "completed"
+  | "canceled"
+  | "paused"
+  | "failed";
+
+export type ViewId = "uploader" | "datasets" | "logs" | "bandwidth" | "settings";
+export type UploadFilter = "all" | "active" | "finished";
+
+export interface AuthSession {
+  method: string;
+  token: string;
+  login: string;
+  site: string;
+}
+
+export interface SavedAccount {
+  Method: string;
+  Login: string;
+  Token: string;
+  Site: string;
+  AddedAt: string;
+}
+
+export interface Settings {
+  RunAtStartup: boolean;
+  MinimizeToTray: boolean;
+  CloseToTray: boolean;
+  SpeedLimitEnabled: boolean;
+  SpeedLimitKBps: number;
+  Site: string;
+}
+
+export interface HistoryEntry {
+  FilePath: string;
+  FileName: string;
+  DatasetName: string;
+  Namespace: string;
+  Site: string;
+  FileSizeBytes: number;
+  Progress: number;
+  Status: number;
+  ErrorMessage: string;
+  FinishedAt: string;
+}
+
+export interface SavedDataset {
+  Id: string;
+  Name: string;
+  Owner: string;
+  License: string;
+  Url: string;
+  Site: string;
+  FileCount: number;
+  CreatedAt: string;
+}
+
+export interface UploadItem {
+  id: string;
+  filePath: string;
+  fileName: string;
+  fileSizeBytes: number;
+  datasetName: string;
+  namespace: string;
+  license: string;
+  site: string;
+  progress: number;
+  status: UploadStatus;
+  bytesPerSecond: number;
+  remainingBytes: number;
+  etaSeconds: number;
+  errorMessage: string;
+  startedAt?: number;
+  datasetUrl: string;
+}
+
+export interface UploadProgressPayload {
+  uploadId: string;
+  progress: number;
+  bytesPerSecond: number;
+  remainingBytes: number;
+  etaSeconds: number;
+  cancelled: boolean;
+}
+
+export interface SetupFile {
+  path: string;
+  name: string;
+  sizeText: string;
+  sizeBytes: number;
+}
+
+export interface SuccessState {
+  datasetName: string;
+  namespace: string;
+  url: string;
+  fileName: string;
+}
+
+export interface Toast {
+  id: string;
+  title: string;
+  message: string;
+  link?: string;
+}
+
+export const STATUS_NUMBERS: Record<UploadStatus, number> = {
+  queued: 0,
+  uploading: 1,
+  completed: 2,
+  canceled: 3,
+  paused: 4,
+  failed: 5,
+};
+
+export const STATUS_LABEL: Record<UploadStatus, string> = {
+  queued: "Queued",
+  uploading: "Uploading",
+  completed: "Completed",
+  canceled: "Canceled",
+  paused: "Paused",
+  failed: "Failed",
+};
+
+export const SITES = [{ label: "modelscope.ai", value: "https://www.modelscope.ai" }];
