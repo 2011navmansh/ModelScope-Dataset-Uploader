@@ -106,6 +106,7 @@ export interface UploadItem {
   batchIndex?: number;
   batchCount?: number;
   batchFiles?: BatchFile[];
+  allFiles?: BatchFile[];
   plan?: UploadPlan;
   checkpointKey?: string;
 }

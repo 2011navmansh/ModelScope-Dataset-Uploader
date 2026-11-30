@@ -927,6 +927,9 @@ pub async fn upload_batch(
     let base = normalize_site(site)?;
     let client = api_client(token)?;
     let id = upload_id.to_string();
+    // Blob streaming reports per-file progress under a private id so it cannot
+    // overwrite the aggregate progress of the whole batch in the UI.
+    let blob_id = format!("{}__blob", upload_id);
 
     let indices = plan
         .batches

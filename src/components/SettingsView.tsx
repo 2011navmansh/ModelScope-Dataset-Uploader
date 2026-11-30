@@ -109,6 +109,28 @@ export function SettingsView() {
             />
           </div>
 
+          <div className="mt-2 flex items-center justify-between rounded-lg border border-line bg-canvas px-3 py-2.5">
+            <div>
+              <p className="text-[11px] font-medium text-ink">Commit cooldown</p>
+              <p className="mt-0.5 text-[10px] text-muted">Pause between batch commits · protects against E1021</p>
+            </div>
+            <div className="flex items-center gap-1.5">
+              <input
+                type="number"
+                min={0}
+                max={60}
+                value={settings.CommitCooldownSeconds ?? 6}
+                onChange={(event) =>
+                  void saveSettings({
+                    CommitCooldownSeconds: Math.max(0, Math.min(60, Number(event.target.value) || 0)),
+                  })
+                }
+                className="h-8 w-16 rounded-lg border border-line bg-panel px-2 text-right font-mono text-[11px] text-ink focus:border-accent/60 focus:outline-none"
+              />
+              <span className="text-[10px] text-muted">sec</span>
+            </div>
+          </div>
+
           <div className="mt-4 rounded-lg border border-line bg-raised/60 px-3 py-2.5">
             <p className="text-[10px] leading-relaxed text-muted">
               Session tokens live in the app data directory and are never sent anywhere except the ModelScope

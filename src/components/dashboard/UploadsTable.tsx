@@ -94,6 +94,13 @@ export function UploadsTable() {
   const setFilter = useStore((state) => state.setFilter);
   const searchQuery = useStore((state) => state.searchQuery);
   const clearFinished = useStore((state) => state.clearFinished);
+  const checkpoints = useStore((state) => state.checkpoints);
+  const resumeCheckpoint = useStore((state) => state.resumeCheckpoint);
+  const forgetCheckpoint = useStore((state) => state.forgetCheckpoint);
+
+  const resumable = checkpoints.filter((checkpoint) =>
+    checkpoint.batches.some((_, index) => !checkpoint.committedBatches.includes(index)),
+  );
 
   const visible = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
@@ -141,6 +148,26 @@ export function UploadsTable() {
               </button>
             ))}
           </div>
+          {resumable.length > 0 && (
+            <button
+              type="button"
+              onClick={() => resumable.forEach((checkpoint) => resumeCheckpoint(checkpoint.key))}
+              className="rounded-md border border-accent/30 bg-accent-soft/50 px-2 py-1 text-[11px] font-medium text-accent transition-colors hover:bg-accent-soft"
+              title="Continue uncommitted batches from the local checkpoint"
+            >
+              Resume {resumable.reduce((sum, item) => sum + item.batches.length - item.committedBatches.length, 0)} batch(es)
+            </button>
+          )}
+          {resumable.length > 0 && (
+            <button
+              type="button"
+              onClick={() => resumable.forEach((checkpoint) => void forgetCheckpoint(checkpoint.key))}
+              className="rounded-md px-2 py-1 text-[11px] text-faint transition-colors hover:text-danger"
+              title="Forget local batch checkpoints"
+            >
+              Forget
+            </button>
+          )}
           {uploads.some((item) => ["completed", "failed", "canceled"].includes(item.status)) && (
             <button
               type="button"
@@ -203,7 +230,14 @@ export function UploadsTable() {
                           <p className="max-w-[210px] truncate text-[12px] font-medium text-ink">
                             {upload.fileName}
                           </p>
-                          <p className="mt-0.5 truncate font-mono text-[10px] text-faint">{upload.license}</p>
+                          {upload.batchIndex !== undefined && upload.batchCount !== undefined ? (
+                            <p className="mt-0.5 font-mono text-[10px] text-accent">
+                              Batch {upload.batchIndex + 1}/{upload.batchCount} ·{" "}
+                              {upload.batchFiles?.length ?? 1} file(s)
+                            </p>
+                          ) : (
+                            <p className="mt-0.5 truncate font-mono text-[10px] text-faint">{upload.license}</p>
+                          )}
                         </div>
                       </div>
                     </td>

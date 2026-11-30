@@ -28,6 +28,8 @@ function iconFor(name: string) {
 
 export function SetupOverlay() {
   const files = useStore((state) => state.setupFiles);
+  const plan = useStore((state) => state.uploadPlan);
+  const cooldown = useStore((state) => state.settings.CommitCooldownSeconds ?? 6);
   const name = useStore((state) => state.setupName);
   const license = useStore((state) => state.setupLicense);
   const creating = useStore((state) => state.creatingDataset);
@@ -172,6 +174,20 @@ export function SetupOverlay() {
                     <span className="font-mono text-[12px] font-semibold tabular text-ink">
                       {(totalBytes / (1024 * 1024)).toFixed(1)} MB
                     </span>
+                  </div>
+
+                  <div className="mt-3 rounded-lg border border-accent/25 bg-accent-soft/40 px-3 py-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[11px] font-medium text-accent">Upload plan</span>
+                      <span className="font-mono text-[11px] font-semibold tabular text-accent">
+                        {plan?.batchSize ?? 1} file{plan?.batchSize === 1 ? "" : "s"} / commit
+                      </span>
+                    </div>
+                    <p className="mt-1 text-[10px] leading-relaxed text-muted">
+                      {plan?.estimatedCommits ?? 1} commit
+                      {plan?.estimatedCommits === 1 ? "" : "s"} · {cooldown}s cooldown between commits ·
+                      automatic E1021 backoff with checkpoint resume.
+                    </p>
                   </div>
                 </section>
 

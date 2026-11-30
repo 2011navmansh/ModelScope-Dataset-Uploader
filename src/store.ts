@@ -83,6 +83,7 @@ function checkpointKey(site: string, owner: string, dataset: string): string {
 
 function batchItems(params: {
   batches: BatchFile[][];
+  allFiles: BatchFile[];
   plan: UploadPlan;
   owner: string;
   datasetName: string;
@@ -112,6 +113,7 @@ function batchItems(params: {
     batchIndex,
     batchCount: params.batches.length,
     batchFiles,
+    allFiles: params.allFiles,
     plan: params.plan,
     checkpointKey: checkpointKey(params.site, params.owner, params.datasetName),
   }));
@@ -422,6 +424,14 @@ export const useStore = create<AppState>((set, get) => ({
 
     const name = normalizeDatasetName(get().setupName) || randomDatasetName();
     const license = get().setupLicense;
+    const batchFiles: BatchFile[] = files.map((file) => ({
+      path: file.path,
+      name: file.name,
+      size: file.sizeBytes,
+    }));
+    const plan =
+      get().uploadPlan ??
+      (await api.planUpload(batchFiles));
     set({ creatingDataset: true });
     try {
       const spdx = LICENSE_SPDX[license as keyof typeof LICENSE_SPDX] ?? license.toLowerCase();
@@ -433,27 +443,41 @@ export const useStore = create<AppState>((set, get) => ({
         license: spdx,
       });
       const datasets = await api.recordDataset(dataset);
-      const items: UploadItem[] = files.map((file) => ({
-        id: newId(),
-        filePath: file.path,
-        fileName: file.name,
-        fileSizeBytes: file.sizeBytes,
-        datasetName: dataset.Name || name,
-        namespace: dataset.Owner || session.login,
-        license,
+      const datasetName = dataset.Name || name;
+      const owner = dataset.Owner || session.login;
+      const datasetUrl = dataset.Url || `${session.site}/datasets/${owner}/${datasetName}/files`;
+      const batches = plan.batches.map((indices) => indices.map((index) => batchFiles[index]));
+      const items = batchItems({
+        batches,
+        allFiles: batchFiles,
+        plan,
+        owner,
+        datasetName,
         site: session.site,
-        progress: 0,
-        status: "queued",
-        bytesPerSecond: 0,
-        remainingBytes: 0,
-        etaSeconds: 0,
-        errorMessage: "",
-        datasetUrl: dataset.Url || `${session.site}/datasets/${session.login}/${name}/files`,
-      }));
+        license,
+        datasetUrl,
+      });
       set((state) => ({
         uploads: [...state.uploads, ...items],
         datasets,
         setupFiles: null,
+        uploadPlan: null,
+        checkpoints: [
+          {
+            key: checkpointKey(session.site, owner, datasetName),
+            owner,
+            dataset: datasetName,
+            site: session.site,
+            totalFiles: plan.totalFiles,
+            batchSize: plan.batchSize,
+            batches,
+            committedBatches: [],
+            updatedAt: new Date().toISOString(),
+          },
+          ...state.checkpoints.filter(
+            (item) => item.key !== checkpointKey(session.site, owner, datasetName),
+          ),
+        ],
         setupName: randomDatasetName(),
         setupLicense: randomLicense(),
         filter: "all",
@@ -461,14 +485,63 @@ export const useStore = create<AppState>((set, get) => ({
       items.forEach((item) => get().enqueue(item.id));
       get().addToast(
         "Dataset created",
-        `${dataset.Owner}/${dataset.Name} is public and ready for files.`,
-        items[0].datasetUrl,
+        `${owner}/${datasetName} · ${plan.estimatedCommits} commit${plan.estimatedCommits === 1 ? "" : "s"} planned.`,
+        datasetUrl,
       );
     } catch (error) {
       get().addToast("Could not create dataset", errorMessage(error));
     } finally {
       set({ creatingDataset: false });
     }
+  },
+
+  resumeCheckpoint(key) {
+    const checkpoint = get().checkpoints.find((item) => item.key === key);
+    const session = get().session;
+    if (!checkpoint || !session) return;
+    const pending = checkpoint.batches
+      .map((_, index) => index)
+      .filter((index) => !checkpoint.committedBatches.includes(index));
+    if (!pending.length) {
+      get().addToast("Nothing to resume", "Every batch in this dataset is already committed.");
+      return;
+    }
+
+    const files = checkpoint.batches.flat();
+    const plan: UploadPlan = {
+      totalFiles: checkpoint.totalFiles || files.length,
+      totalSize: files.reduce((sum, file) => sum + file.size, 0),
+      batchSize: checkpoint.batchSize,
+      maxBatchBytes: 3 * 1024 * 1024 * 1024,
+      estimatedCommits: checkpoint.batches.length,
+      batches: checkpoint.batches.map((_, index) => [index]),
+    };
+    const license =
+      get().datasets.find(
+        (dataset) => dataset.Owner === checkpoint.owner && dataset.Name === checkpoint.dataset,
+      )?.License ?? "MIT License";
+    const items = batchItems({
+      batches: checkpoint.batches,
+      allFiles: files,
+      plan,
+      owner: checkpoint.owner,
+      datasetName: checkpoint.dataset,
+      site: checkpoint.site || session.site,
+      license,
+      datasetUrl: `${checkpoint.site}/datasets/${checkpoint.owner}/${checkpoint.dataset}/files`,
+    }).filter((item) => pending.includes(item.batchIndex!));
+
+    set((state) => ({ uploads: [...state.uploads, ...items], filter: "all" }));
+    items.forEach((item) => get().enqueue(item.id));
+    get().addToast(
+      "Resuming upload",
+      `${pending.length} batch${pending.length === 1 ? "" : "es"} left · committed batches are skipped.`,
+    );
+  },
+
+  async forgetCheckpoint(key) {
+    await api.clearCheckpoint(key);
+    set((state) => ({ checkpoints: state.checkpoints.filter((item) => item.key !== key) }));
   },
 
   enqueue(id) {
@@ -521,16 +594,30 @@ export const useStore = create<AppState>((set, get) => ({
     try {
       const channel = progressChannel();
       channel.onmessage = (payload) => scheduleProgress(payload);
-      await api.uploadFile({
-        uploadId: id,
-        token: session.token,
-        site: session.site,
-        owner: started.namespace,
-        datasetName: started.datasetName,
-        filePath: started.filePath,
-        fileName: started.fileName,
-        channel,
-      });
+      if (started.batchFiles && started.plan && started.batchIndex !== undefined) {
+        await api.uploadBatch({
+          uploadId: id,
+          token: session.token,
+          site: started.site || session.site,
+          owner: started.namespace,
+          datasetName: started.datasetName,
+          files: started.allFiles ?? started.batchFiles,
+          plan: started.plan,
+          batchIndex: started.batchIndex,
+          channel,
+        });
+      } else {
+        await api.uploadFile({
+          uploadId: id,
+          token: session.token,
+          site: session.site,
+          owner: started.namespace,
+          datasetName: started.datasetName,
+          filePath: started.filePath,
+          fileName: started.fileName,
+          channel,
+        });
+      }
 
       const current = get().uploads.find((item) => item.id === id);
       if (!current || ["canceled", "paused"].includes(current.status)) return;
@@ -552,6 +639,9 @@ export const useStore = create<AppState>((set, get) => ({
 
       const finished = get().uploads.find((item) => item.id === id)!;
       set({ history: await api.recordHistory(toHistoryEntry(finished)) });
+      if (started.batchIndex !== undefined) {
+        void api.getCheckpoints().then((checkpoints) => set({ checkpoints }));
+      }
       const moreWork = get().uploads.some((item) =>
         ["queued", "uploading", "paused"].includes(item.status),
       );
