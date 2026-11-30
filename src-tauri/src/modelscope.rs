@@ -731,7 +731,7 @@ async fn commit_operations_with_backoff(
         "{}/api/v1/repos/datasets/{}/{}/commit/master",
         base, owner, dataset
     );
-    let mut last = "Commit failed".to_string();
+    let mut last: String;
     let mut attempt: u32 = 0;
     let mut rate_attempts: u32 = 0;
 

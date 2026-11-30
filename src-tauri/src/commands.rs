@@ -137,7 +137,7 @@ pub async fn upload_batch(
     let cooldown_seconds = settings.commit_cooldown_seconds.min(60);
     let key = persistence::checkpoint_key(&site, &owner, &dataset_name);
 
-    let mut checkpoints = persistence::load_checkpoints(&app);
+    let checkpoints = persistence::load_checkpoints(&app);
     let existing = checkpoints.iter().position(|item| item.key == key);
     let already_committed: Vec<String> = match existing {
         Some(position) => {
