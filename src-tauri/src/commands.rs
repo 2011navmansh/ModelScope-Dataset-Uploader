@@ -6,8 +6,12 @@ use std::{
 use tauri::{ipc::Channel, AppHandle, State};
 
 use crate::{
+    batching,
     modelscope,
-    models::{AppSettings, AuthSession, SavedAccount, SavedDataset, UploadHistoryEntry, UploadProgress},
+    models::{
+        AppSettings, AuthSession, BatchFile, SavedAccount, SavedDataset, UploadCheckpoint,
+        UploadHistoryEntry, UploadPlan, UploadProgress,
+    },
     persistence,
 };
 
@@ -94,6 +98,130 @@ pub async fn upload_file(
         .map_err(|e| e.to_string())?
         .remove(&upload_id);
     result
+}
+
+/// Pre-upload scan: file count, total bytes, batch size and commit estimate.
+#[tauri::command]
+pub fn plan_upload(files: Vec<BatchFile>) -> Result<UploadPlan, String> {
+    Ok(batching::plan_upload(&files))
+}
+
+#[allow(clippy::too_many_arguments)]
+#[tauri::command]
+pub async fn upload_batch(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    upload_id: String,
+    token: String,
+    site: String,
+    owner: String,
+    dataset_name: String,
+    files: Vec<BatchFile>,
+    plan: UploadPlan,
+    batch_index: usize,
+    channel: Channel<UploadProgress>,
+) -> Result<u64, String> {
+    let cancel = Arc::new(AtomicBool::new(false));
+    {
+        state
+            .upload_cancellations
+            .lock()
+            .map_err(|e| e.to_string())?
+            .insert(upload_id.clone(), cancel.clone());
+    }
+
+    let settings = persistence::load_settings(&app);
+    let speed_limit = Arc::new(std::sync::atomic::AtomicI64::new(
+        settings.effective_speed_limit(),
+    ));
+    let cooldown_seconds = settings.commit_cooldown_seconds.min(60);
+    let key = persistence::checkpoint_key(&site, &owner, &dataset_name);
+
+    let mut checkpoints = persistence::load_checkpoints(&app);
+    let existing = checkpoints.iter().position(|item| item.key == key);
+    let already_committed: Vec<String> = match existing {
+        Some(position) => {
+            let checkpoint = &checkpoints[position];
+            checkpoint
+                .committed_batches
+                .iter()
+                .filter_map(|index| checkpoint.batches.get(*index))
+                .flatten()
+                .map(|file| file.path.clone())
+                .collect()
+        }
+        None => Vec::new(),
+    };
+
+    let result = modelscope::upload_batch(
+        &upload_id,
+        &token,
+        &site,
+        &owner,
+        &dataset_name,
+        &files,
+        &plan,
+        batch_index,
+        cooldown_seconds,
+        &already_committed,
+        channel,
+        speed_limit,
+        cancel,
+    )
+    .await
+    .map_err(clean);
+
+    if result.is_ok() {
+        let checkpoint = match existing {
+            Some(position) => checkpoints.remove(position),
+            None => UploadCheckpoint {
+                key: key.clone(),
+                owner: owner.clone(),
+                dataset: dataset_name.clone(),
+                site: site.clone(),
+                total_files: plan.total_files,
+                batch_size: plan.batch_size,
+                batches: plan
+                    .batches
+                    .iter()
+                    .map(|indices| {
+                        indices
+                            .iter()
+                            .filter_map(|index| files.get(*index).cloned())
+                            .collect()
+                    })
+                    .collect(),
+                committed_batches: Vec::new(),
+                updated_at: chrono::Utc::now().to_rfc3339(),
+            },
+        };
+        let mut checkpoint = checkpoint;
+        if !checkpoint.committed_batches.contains(&batch_index) {
+            checkpoint.committed_batches.push(batch_index);
+            checkpoint.committed_batches.sort_unstable();
+        }
+        checkpoint.updated_at = chrono::Utc::now().to_rfc3339();
+        checkpoints.push(checkpoint);
+        persistence::save_checkpoints(&app, &checkpoints);
+    }
+
+    state
+        .upload_cancellations
+        .lock()
+        .map_err(|e| e.to_string())?
+        .remove(&upload_id);
+    result
+}
+
+#[tauri::command]
+pub fn get_checkpoints(app: AppHandle) -> Result<Vec<UploadCheckpoint>, String> {
+    Ok(persistence::load_checkpoints(&app))
+}
+
+#[tauri::command]
+pub fn clear_checkpoint(app: AppHandle, key: String) -> Result<(), String> {
+    persistence::clear_checkpoint(&app, &key);
+    Ok(())
 }
 
 #[tauri::command]

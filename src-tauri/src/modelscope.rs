@@ -16,7 +16,7 @@ use sha2::{Digest, Sha256};
 use tauri::ipc::Channel;
 use tokio::io::AsyncReadExt;
 
-use crate::models::{AuthSession, SavedDataset, UploadProgress};
+use crate::models::{AuthSession, BatchFile, SavedDataset, UploadPlan, UploadProgress};
 
 const CHUNK_SIZE: usize = 64 * 1024;
 const PROGRESS_INTERVAL: f64 = 0.05;
@@ -690,6 +690,135 @@ async fn commit_operation(
     Err(last)
 }
 
+fn is_commit_rate_limit(message: &str) -> bool {
+    let lower = message.to_ascii_lowercase();
+    lower.contains("e1021")
+        || lower.contains("commit frequency")
+        || lower.contains("too many commits")
+        || lower.contains("too many requests")
+        || lower.contains("rate limit")
+        || message.contains("429")
+}
+
+/// Sleeps in small slices so a cancel request can interrupt a long cooldown or
+/// the mandated 60-second pause after E1021.
+async fn sleep_cancellable(duration: Duration, cancel: &Arc<AtomicBool>) -> Result<(), String> {
+    let started = Instant::now();
+    loop {
+        if cancel.load(Ordering::Relaxed) {
+            return Err("cancelled".to_string());
+        }
+        let remaining = duration.saturating_sub(started.elapsed());
+        if remaining.is_zero() {
+            return Ok(());
+        }
+        tokio::time::sleep(remaining.min(Duration::from_millis(250))).await;
+    }
+}
+
+/// Commits every prepared file operation in ONE request. A rate-limit answer
+/// (HTTP 429 or E1021) pauses for at least 60 seconds and retries the same
+/// batch; the blobs are already uploaded, so no progress is lost.
+async fn commit_operations_with_backoff(
+    client: &Client,
+    base: &str,
+    owner: &str,
+    dataset: &str,
+    operations: &[Value],
+    cancel: &Arc<AtomicBool>,
+) -> Result<(), String> {
+    let url = format!(
+        "{}/api/v1/repos/datasets/{}/{}/commit/master",
+        base, owner, dataset
+    );
+    let mut last = "Commit failed".to_string();
+    let mut attempt: u32 = 0;
+    let mut rate_attempts: u32 = 0;
+
+    loop {
+        if cancel.load(Ordering::Relaxed) {
+            return Err("cancelled".to_string());
+        }
+
+        let response = client
+            .post(&url)
+            .json(&json!({
+                "commit_message": format!(
+                    "Upload {} file(s) with ModelScope Dataset Uploader",
+                    operations.len()
+                ),
+                "actions": operations
+            }))
+            .send()
+            .await;
+
+        let response = match response {
+            Ok(response) => response,
+            Err(error) => {
+                last = format!("Commit failed: {}", error);
+                if attempt >= 7 {
+                    return Err(last);
+                }
+                let delay = Duration::from_millis(800u64 << attempt.min(4));
+                sleep_cancellable(delay, cancel).await?;
+                attempt += 1;
+                continue;
+            }
+        };
+
+        let status = response.status();
+        let retry_after = response
+            .headers()
+            .get(header::RETRY_AFTER)
+            .and_then(|value| value.to_str().ok())
+            .and_then(|value| value.parse::<u64>().ok())
+            .unwrap_or(0);
+        let body = response.text().await.unwrap_or_default();
+        let parsed = serde_json::from_str::<Value>(&body).ok();
+        let message = parsed
+            .as_ref()
+            .map(|value| message_from(value))
+            .filter(|value| !value.is_empty())
+            .unwrap_or_else(|| body.clone());
+        let rejected = parsed
+            .as_ref()
+            .map(|value| {
+                value.get("success") == Some(&Value::Bool(false))
+                    || value.get("Success") == Some(&Value::Bool(false))
+            })
+            .unwrap_or(false);
+
+        if status.is_success() && !rejected {
+            return Ok(());
+        }
+
+        last = format!(
+            "Commit failed ({}): {}",
+            status,
+            message.chars().take(300).collect::<String>()
+        );
+
+        if is_commit_rate_limit(&last) {
+            rate_attempts += 1;
+            if rate_attempts > 5 {
+                return Err(last);
+            }
+            // E1021 asks for a full minute. Repeated hits back off further.
+            let seconds = 60u64
+                .saturating_mul(1u64 << (rate_attempts - 1).min(2))
+                .min(300)
+                .max(retry_after.min(300));
+            sleep_cancellable(Duration::from_secs(seconds), cancel).await?;
+        } else if is_transient(&last) && attempt < 7 {
+            let delay = Duration::from_millis((800u64 << attempt.min(4)).min(20_000));
+            sleep_cancellable(delay, cancel).await?;
+        } else {
+            return Err(last);
+        }
+        attempt += 1;
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 pub async fn upload_file(
     upload_id: &str,
@@ -772,6 +901,175 @@ pub async fn upload_file(
     };
 
     commit_operation(&client, &base, owner, dataset, operation).await?;
+    emit(&channel, &id, 100.0, 0.0, 0, 0.0, false);
+    Ok(total)
+}
+
+/// Uploads one planned batch: every blob is streamed first, then all file
+/// operations are committed together in a single request. Files already listed
+/// in a checkpoint are skipped instead of being committed twice.
+#[allow(clippy::too_many_arguments)]
+pub async fn upload_batch(
+    upload_id: &str,
+    token: &str,
+    site: &str,
+    owner: &str,
+    dataset: &str,
+    files: &[BatchFile],
+    plan: &UploadPlan,
+    batch_index: usize,
+    cooldown_seconds: u64,
+    already_committed: &[String],
+    channel: Channel<UploadProgress>,
+    speed_limit: Arc<AtomicI64>,
+    cancel: Arc<AtomicBool>,
+) -> Result<u64, String> {
+    let base = normalize_site(site)?;
+    let client = api_client(token)?;
+    let id = upload_id.to_string();
+
+    let indices = plan
+        .batches
+        .get(batch_index)
+        .ok_or_else(|| format!("Batch {batch_index} is outside the upload plan"))?;
+    let batch: Vec<&BatchFile> = indices
+        .iter()
+        .map(|index| files.get(*index).ok_or_else(|| "Upload plan references a missing file".to_string()))
+        .collect::<Result<_, String>>()?;
+    let total: u64 = batch.iter().map(|file| file.size).sum();
+
+    let mut operations: Vec<Value> = Vec::with_capacity(batch.len());
+    let mut copied: u64 = 0;
+    let mut window: u64 = 0;
+    let mut last_report = Instant::now();
+
+    for file in batch {
+        if cancel.load(Ordering::Relaxed) {
+            return Err("cancelled".to_string());
+        }
+        if already_committed.contains(&file.path) {
+            copied = copied.saturating_add(file.size);
+            emit(
+                &channel,
+                &id,
+                copied as f64 * 100.0 / total.max(1) as f64,
+                0.0,
+                total.saturating_sub(copied),
+                0.0,
+                false,
+            );
+            continue;
+        }
+
+        let sha = compute_sha256(&file.path).await?;
+        let operation = if uses_lfs(&file.name, file.size) {
+            match validate_blob_with_retry(&client, &base, owner, dataset, &sha, file.size).await {
+                Ok(Some(ticket)) => {
+                    upload_blob_with_retry(
+                        &client,
+                        &ticket,
+                        token,
+                        &file.path,
+                        file.size,
+                        upload_id,
+                        &channel,
+                        speed_limit.clone(),
+                        cancel.clone(),
+                    )
+                    .await?;
+                    json!({
+                        "action": "create",
+                        "path": file.name,
+                        "type": "lfs",
+                        "size": file.size,
+                        "sha256": sha,
+                        "content": "",
+                        "encoding": ""
+                    })
+                }
+                Ok(None) => json!({
+                    "action": "create",
+                    "path": file.name,
+                    "type": "lfs",
+                    "size": file.size,
+                    "sha256": sha,
+                    "content": "",
+                    "encoding": ""
+                }),
+                Err(_error) if file.size <= 5 * 1024 * 1024 => {
+                    let bytes = tokio::fs::read(&file.path)
+                        .await
+                        .map_err(|e| format!("Could not read {}: {}", file.name, e))?;
+                    json!({
+                        "action": "create",
+                        "path": file.name,
+                        "type": "normal",
+                        "size": file.size,
+                        "sha256": "",
+                        "content": BASE64.encode(&bytes),
+                        "encoding": "base64"
+                    })
+                }
+                Err(error) => return Err(error),
+            }
+        } else {
+            let bytes = tokio::fs::read(&file.path)
+                .await
+                .map_err(|e| format!("Could not read {}: {}", file.name, e))?;
+            json!({
+                "action": "create",
+                "path": file.name,
+                "type": "normal",
+                "size": file.size,
+                "sha256": "",
+                "content": BASE64.encode(&bytes),
+                "encoding": "base64"
+            })
+        };
+
+        operations.push(operation);
+        copied = copied.saturating_add(file.size);
+        window = window.saturating_add(file.size);
+        let now = Instant::now();
+        let seconds = now.duration_since(last_report).as_secs_f64();
+        let bytes_per_second = if seconds > 0.0 { window as f64 / seconds } else { 0.0 };
+        emit(
+            &channel,
+            &id,
+            copied as f64 * 100.0 / total.max(1) as f64,
+            bytes_per_second,
+            total.saturating_sub(copied),
+            if bytes_per_second > 0.0 {
+                total.saturating_sub(copied) as f64 / bytes_per_second
+            } else {
+                0.0
+            },
+            false,
+        );
+        last_report = now;
+        window = 0;
+    }
+
+    if operations.is_empty() {
+        emit(&channel, &id, 100.0, 0.0, 0, 0.0, false);
+        return Ok(total);
+    }
+
+    // Space commits apart so ModelScope never sees a burst of requests.
+    if batch_index > 0 && cooldown_seconds > 0 {
+        emit(
+            &channel,
+            &id,
+            copied as f64 * 100.0 / total.max(1) as f64,
+            0.0,
+            total.saturating_sub(copied),
+            0.0,
+            false,
+        );
+        sleep_cancellable(Duration::from_secs(cooldown_seconds), &cancel).await?;
+    }
+
+    commit_operations_with_backoff(&client, &base, owner, dataset, &operations, &cancel).await?;
     emit(&channel, &id, 100.0, 0.0, 0, 0.0, false);
     Ok(total)
 }

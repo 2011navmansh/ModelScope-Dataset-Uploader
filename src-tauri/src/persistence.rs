@@ -3,7 +3,7 @@ use std::path::PathBuf;
 use serde::{de::DeserializeOwned, Serialize};
 use tauri::{AppHandle, Manager};
 
-use crate::models::{AppSettings, SavedAccount, SavedDataset, UploadHistoryEntry};
+use crate::models::{AppSettings, SavedAccount, SavedDataset, UploadCheckpoint, UploadHistoryEntry};
 
 fn data_dir(app: &AppHandle) -> PathBuf {
     let dir = app
@@ -55,4 +55,50 @@ pub fn load_datasets(app: &AppHandle) -> Vec<SavedDataset> {
 
 pub fn save_datasets(app: &AppHandle, datasets: &[SavedDataset]) {
     save_json(app, "datasets.json", datasets);
+}
+
+// ---------------------------------------------------------------------------
+// Batch commit checkpoints
+// ---------------------------------------------------------------------------
+
+pub fn checkpoint_key(site: &str, owner: &str, dataset: &str) -> String {
+    format!("{}|{}|{}", site.trim_end_matches('/'), owner, dataset)
+}
+
+pub fn load_checkpoints(app: &AppHandle) -> Vec<UploadCheckpoint> {
+    load_json(app, "checkpoints.json").unwrap_or_default()
+}
+
+pub fn save_checkpoints(app: &AppHandle, checkpoints: &[UploadCheckpoint]) {
+    save_json(app, "checkpoints.json", checkpoints);
+}
+
+pub fn upsert_checkpoint(app: &AppHandle, checkpoint: UploadCheckpoint) {
+    let mut checkpoints = load_checkpoints(app);
+    if let Some(existing) = checkpoints.iter_mut().find(|item| item.key == checkpoint.key) {
+        *existing = checkpoint;
+    } else {
+        checkpoints.push(checkpoint);
+    }
+    save_checkpoints(app, &checkpoints);
+}
+
+/// Marks a batch as committed. Used after the single commit request succeeds,
+/// so a retry or an app restart never re-commits the same files.
+pub fn mark_batch_committed(app: &AppHandle, key: &str, batch_index: usize) {
+    let mut checkpoints = load_checkpoints(app);
+    if let Some(checkpoint) = checkpoints.iter_mut().find(|item| item.key == key) {
+        if !checkpoint.committed_batches.contains(&batch_index) {
+            checkpoint.committed_batches.push(batch_index);
+            checkpoint.committed_batches.sort_unstable();
+        }
+        checkpoint.updated_at = chrono::Utc::now().to_rfc3339();
+        save_checkpoints(app, &checkpoints);
+    }
+}
+
+pub fn clear_checkpoint(app: &AppHandle, key: &str) {
+    let mut checkpoints = load_checkpoints(app);
+    checkpoints.retain(|item| item.key != key);
+    save_checkpoints(app, &checkpoints);
 }

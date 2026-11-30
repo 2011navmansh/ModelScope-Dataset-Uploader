@@ -1,3 +1,4 @@
+mod batching;
 mod commands;
 mod modelscope;
 mod models;

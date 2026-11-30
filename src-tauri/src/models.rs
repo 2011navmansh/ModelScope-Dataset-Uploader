@@ -36,10 +36,16 @@ pub struct AppSettings {
     pub speed_limit_kbps: u64,
     #[serde(rename = "Site", default = "default_site")]
     pub site: String,
+    #[serde(rename = "CommitCooldownSeconds", default = "default_cooldown")]
+    pub commit_cooldown_seconds: u64,
 }
 
 fn default_speed_limit() -> u64 {
     1024
+}
+
+fn default_cooldown() -> u64 {
+    6
 }
 
 pub fn default_site() -> String {
@@ -55,6 +61,7 @@ impl Default for AppSettings {
             speed_limit_enabled: false,
             speed_limit_kbps: default_speed_limit(),
             site: default_site(),
+            commit_cooldown_seconds: default_cooldown(),
         }
     }
 }
@@ -111,6 +118,40 @@ pub struct SavedDataset {
     pub file_count: u64,
     #[serde(rename = "CreatedAt")]
     pub created_at: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BatchFile {
+    pub path: String,
+    pub name: String,
+    pub size: u64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UploadPlan {
+    pub total_files: usize,
+    pub total_size: u64,
+    pub batch_size: usize,
+    pub max_batch_bytes: u64,
+    pub estimated_commits: usize,
+    /// Indices into the scanned file list, in upload order.
+    pub batches: Vec<Vec<usize>>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UploadCheckpoint {
+    pub key: String,
+    pub owner: String,
+    pub dataset: String,
+    pub site: String,
+    pub total_files: usize,
+    pub batch_size: usize,
+    pub batches: Vec<Vec<BatchFile>>,
+    pub committed_batches: Vec<usize>,
+    pub updated_at: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
