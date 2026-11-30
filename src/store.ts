@@ -12,6 +12,7 @@ import { LICENSE_SPDX, normalizeDatasetName, randomDatasetName, randomLicense } 
 import {
   STATUS_NUMBERS,
   type AuthSession,
+  type BatchFile,
   type HistoryEntry,
   type SavedAccount,
   type SavedDataset,
@@ -19,8 +20,10 @@ import {
   type SetupFile,
   type SuccessState,
   type Toast,
+  type UploadCheckpoint,
   type UploadFilter,
   type UploadItem,
+  type UploadPlan,
   type UploadProgressPayload,
   type UploadStatus,
   type ViewId,
@@ -33,6 +36,7 @@ const DEFAULT_SETTINGS: Settings = {
   SpeedLimitEnabled: false,
   SpeedLimitKBps: 1024,
   Site: "https://www.modelscope.ai",
+  CommitCooldownSeconds: 6,
 };
 
 let activeId: string | null = null;

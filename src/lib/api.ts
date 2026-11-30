@@ -1,10 +1,13 @@
 import { Channel, invoke } from "@tauri-apps/api/core";
 import type {
   AuthSession,
+  BatchFile,
   HistoryEntry,
   SavedAccount,
   SavedDataset,
   Settings,
+  UploadCheckpoint,
+  UploadPlan,
   UploadProgressPayload,
 } from "../types";
 
@@ -47,6 +50,23 @@ export const api = {
     fileName: string;
     channel: Channel<UploadProgressPayload>;
   }) => invoke<number>("upload_file", params),
+
+  planUpload: (files: BatchFile[]) => invoke<UploadPlan>("plan_upload", { files }),
+
+  uploadBatch: (params: {
+    uploadId: string;
+    token: string;
+    site: string;
+    owner: string;
+    datasetName: string;
+    files: BatchFile[];
+    plan: UploadPlan;
+    batchIndex: number;
+    channel: Channel<UploadProgressPayload>;
+  }) => invoke<number>("upload_batch", params),
+
+  getCheckpoints: () => invoke<UploadCheckpoint[]>("get_checkpoints"),
+  clearCheckpoint: (key: string) => invoke<void>("clear_checkpoint", { key }),
 
   cancelUpload: (uploadId: string) => invoke<void>("cancel_upload", { uploadId }),
   fileInfo: (path: string) => invoke<[string, number]>("file_info", { path }),

@@ -102,6 +102,12 @@ export interface UploadItem {
   errorMessage: string;
   startedAt?: number;
   datasetUrl: string;
+  /** Present for adaptive batch uploads; absent for legacy single-file jobs. */
+  batchIndex?: number;
+  batchCount?: number;
+  batchFiles?: BatchFile[];
+  plan?: UploadPlan;
+  checkpointKey?: string;
 }
 
 export interface UploadProgressPayload {
