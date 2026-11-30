@@ -63,6 +63,60 @@ function newId(): string {
     : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
 }
 
+/** Files inside a folder keep their sub-paths in the dataset. */
+function relativeNames(paths: string[]): string[] {
+  const normalized = paths.map((path) => path.replace(/\\/g, "/"));
+  if (!normalized.length) return [];
+  const segments = normalized.map((path) => path.split("/"));
+  let root = segments[0].slice(0, -1);
+  for (const parts of segments.slice(1)) {
+    let index = 0;
+    while (index < root.length && index < parts.length - 1 && root[index] === parts[index]) index += 1;
+    root = root.slice(0, index);
+  }
+  return normalized.map((path) => path.split("/").slice(root.length).join("/"));
+}
+
+function checkpointKey(site: string, owner: string, dataset: string): string {
+  return `${site.replace(/\/$/, "")}|${owner}|${dataset}`;
+}
+
+function batchItems(params: {
+  batches: BatchFile[][];
+  plan: UploadPlan;
+  owner: string;
+  datasetName: string;
+  site: string;
+  license: string;
+  datasetUrl: string;
+}): UploadItem[] {
+  return params.batches.map((batchFiles, batchIndex) => ({
+    id: newId(),
+    filePath: batchFiles[0]?.path ?? "",
+    fileName:
+      batchFiles.length === 1
+        ? batchFiles[0].name
+        : `${batchFiles[0].name} +${batchFiles.length - 1} more`,
+    fileSizeBytes: batchFiles.reduce((sum, file) => sum + file.size, 0),
+    datasetName: params.datasetName,
+    namespace: params.owner,
+    license: params.license,
+    site: params.site,
+    progress: 0,
+    status: "queued",
+    bytesPerSecond: 0,
+    remainingBytes: 0,
+    etaSeconds: 0,
+    errorMessage: "",
+    datasetUrl: params.datasetUrl,
+    batchIndex,
+    batchCount: params.batches.length,
+    batchFiles,
+    plan: params.plan,
+    checkpointKey: checkpointKey(params.site, params.owner, params.datasetName),
+  }));
+}
+
 function toHistoryEntry(item: UploadItem): HistoryEntry {
   return {
     FilePath: item.filePath,
@@ -95,6 +149,8 @@ interface AppState {
   signingIn: boolean;
   loginStatus: string;
   setupFiles: SetupFile[] | null;
+  uploadPlan: UploadPlan | null;
+  checkpoints: UploadCheckpoint[];
   setupName: string;
   setupLicense: string;
   creatingDataset: boolean;
