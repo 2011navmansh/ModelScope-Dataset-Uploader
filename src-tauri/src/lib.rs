@@ -3,6 +3,7 @@ mod commands;
 mod modelscope;
 mod models;
 mod persistence;
+mod updates;
 
 use tauri::Manager;
 
