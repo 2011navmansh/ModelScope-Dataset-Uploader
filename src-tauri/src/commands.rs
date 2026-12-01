@@ -9,7 +9,7 @@ use crate::{
     batching,
     modelscope,
     models::{
-        AppSettings, AuthSession, BatchFile, DatasetStats, SavedAccount, SavedDataset,
+        AppSettings, AuthSession, BatchFile, DatasetLookup, DatasetStats, SavedAccount, SavedDataset,
         UploadCheckpoint, UploadHistoryEntry, UploadPlan, UploadProgress,
     },
     persistence,
@@ -243,6 +243,19 @@ pub fn file_info(path: String) -> Result<(String, u64), String> {
 #[tauri::command]
 pub fn expand_paths(paths: Vec<String>) -> Result<Vec<String>, String> {
     modelscope::expand_paths(paths)
+}
+
+/// Checks whether a dataset name already exists on ModelScope and reads its license.
+#[tauri::command]
+pub async fn inspect_dataset(
+    token: String,
+    site: String,
+    owner: String,
+    dataset_name: String,
+) -> Result<DatasetLookup, String> {
+    modelscope::inspect_dataset(&token, &site, &owner, &dataset_name)
+        .await
+        .map_err(clean)
 }
 
 /// Live file count and size for a dataset, read from the signed-in account.

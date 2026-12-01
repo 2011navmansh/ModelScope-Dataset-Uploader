@@ -131,6 +131,18 @@ pub struct DatasetStats {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct DatasetLookup {
+    pub exists: bool,
+    pub id: String,
+    pub name: String,
+    pub owner: String,
+    pub license: String,
+    pub visibility: i64,
+    pub url: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct BatchFile {
     pub path: String,
     pub name: String,

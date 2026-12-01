@@ -16,7 +16,9 @@ use sha2::{Digest, Sha256};
 use tauri::ipc::Channel;
 use tokio::io::AsyncReadExt;
 
-use crate::models::{AuthSession, BatchFile, DatasetStats, SavedDataset, UploadPlan, UploadProgress};
+use crate::models::{
+    AuthSession, BatchFile, DatasetLookup, DatasetStats, SavedDataset, UploadPlan, UploadProgress,
+};
 
 const CHUNK_SIZE: usize = 64 * 1024;
 const PROGRESS_INTERVAL: f64 = 0.05;
@@ -1198,6 +1200,78 @@ pub async fn upload_batch(
     commit_operations_with_backoff(&client, &base, owner, dataset, &operations, &cancel).await?;
     emit(&channel, &id, 100.0, 0.0, 0, 0.0, false);
     Ok(total)
+}
+
+/// Looks up a dataset on ModelScope so the setup dialog can detect that files
+/// should be added to an existing repository instead of creating a new one.
+pub async fn inspect_dataset(
+    token: &str,
+    site: &str,
+    owner: &str,
+    name: &str,
+) -> Result<DatasetLookup, String> {
+    let base = normalize_site(site)?;
+    let client = api_client(token)?;
+    let url = format!("{}/api/v1/datasets/{}/{}", base, owner, name);
+    let response = client
+        .get(url)
+        .send()
+        .await
+        .map_err(|e| format!("Could not check dataset: {}", e))?;
+
+    let missing = || DatasetLookup {
+        exists: false,
+        id: String::new(),
+        name: name.to_string(),
+        owner: owner.to_string(),
+        license: String::new(),
+        visibility: 0,
+        url: format!("{}/datasets/{}/{}/files", base, owner, name),
+    };
+
+    if response.status() == reqwest::StatusCode::NOT_FOUND {
+        return Ok(missing());
+    }
+    let body = ensure_json(response, "Dataset lookup").await?;
+    if body.get("success") == Some(&Value::Bool(false))
+        || body.get("Success") == Some(&Value::Bool(false))
+    {
+        return Ok(missing());
+    }
+    let data = body.get("Data").or_else(|| body.get("data")).unwrap_or(&body);
+    let value = |keys: &[&str]| -> String {
+        first_key(data, keys)
+            .and_then(|value| value.as_str())
+            .unwrap_or("")
+            .to_string()
+    };
+    let resolved_owner = value(&["Owner", "owner"]);
+    let resolved_name = value(&["Name", "repo_name", "RepoName"]);
+    let owner = if resolved_owner.is_empty() {
+        owner.to_string()
+    } else {
+        resolved_owner
+    };
+    let name = if resolved_name.is_empty() {
+        name.to_string()
+    } else {
+        resolved_name
+    };
+    let license = value(&["License", "license", "Licence"]);
+    let visibility = first_key(data, &["Visibility", "visibility"])
+        .and_then(|value| value.as_i64())
+        .unwrap_or(0);
+    let id = value(&["Id", "id"]);
+
+    Ok(DatasetLookup {
+        exists: true,
+        id,
+        name: name.clone(),
+        owner: owner.clone(),
+        license,
+        visibility,
+        url: format!("{}/datasets/{}/{}/files", base, owner, name),
+    })
 }
 
 /// Files ModelScope creates automatically for every repository. They are not
