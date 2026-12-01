@@ -88,12 +88,17 @@ pub async fn upload_file(
         &dataset_name,
         &file_path,
         &file_name,
+        &hashes,
         channel,
         speed_limit,
         cancel,
     )
     .await
     .map_err(clean);
+    persistence::save_hashes(
+        &app,
+        &hashes.lock().map_err(|e| e.to_string())?.clone(),
+    );
 
     state
         .upload_cancellations
@@ -138,6 +143,7 @@ pub async fn upload_batch(
         settings.effective_speed_limit(),
     ));
     let cooldown_seconds = settings.commit_cooldown_seconds.min(60);
+    let hashes = Arc::new(Mutex::new(persistence::load_hashes(&app)));
     let key = persistence::checkpoint_key(&site, &owner, &dataset_name);
 
     let checkpoints = persistence::load_checkpoints(&app);
