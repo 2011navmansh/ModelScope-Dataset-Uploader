@@ -116,8 +116,17 @@ pub struct SavedDataset {
     pub site: String,
     #[serde(rename = "FileCount")]
     pub file_count: u64,
+    #[serde(rename = "TotalBytes", default)]
+    pub total_bytes: u64,
     #[serde(rename = "CreatedAt")]
     pub created_at: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DatasetStats {
+    pub file_count: u64,
+    pub total_bytes: u64,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
