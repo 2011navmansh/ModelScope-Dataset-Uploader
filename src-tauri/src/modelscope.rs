@@ -768,9 +768,9 @@ async fn validate_blob_with_retry(
 }
 
 async fn upload_blob_once(
-    client: &Client,
+    _client: &Client,
     ticket: &UploadTicket,
-    token: &str,
+    _token: &str,
     file_path: &str,
     total: u64,
     progress_base: u64,
@@ -873,11 +873,15 @@ async fn upload_blob_once(
     });
     let body = Body::wrap_stream(stream);
 
-    let mut request = client
+    // The presigned storage URL carries its own authorization. A client with
+    // default auth headers would leak the SDK token to that host and get 400.
+    let storage_client = Client::builder()
+        .timeout(Duration::from_secs(3600))
+        .build()
+        .map_err(|e| e.to_string())?;
+    let mut request = storage_client
         .put(ticket.href.clone())
-        .header(header::CONTENT_LENGTH, total)
-        .header(header::AUTHORIZATION, format!("Bearer {}", token))
-        .header("Cookie", format!("m_session_id={}", token));
+        .header(header::CONTENT_LENGTH, total);
     for (name, value) in ticket.headers.iter() {
         request = request.header(name.clone(), value.clone());
     }
