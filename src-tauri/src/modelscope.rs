@@ -523,7 +523,40 @@ async fn login_session(token: &str, base: &str) -> (Option<String>, Option<Strin
                 .and_then(|value| value.as_str())
                 .map(str::to_string)
         });
+    store_login(&key, &cookie, &git_token);
     (cookie, git_token)
+}
+
+#[derive(Clone)]
+struct LfsAuth {
+    url: String,
+    bearer: Option<String>,
+    cookie: Option<String>,
+}
+
+static LFS_AUTH_CACHE: OnceLock<Mutex<Option<(String, LfsAuth)>>> = OnceLock::new();
+
+fn cached_auth(key: &str) -> Option<LfsAuth> {
+    let slot = LFS_AUTH_CACHE.get_or_init(|| Mutex::new(None));
+    let guard = slot.lock().ok()?;
+    let cached = guard.as_ref()?;
+    if cached.0 == key {
+        Some(cached.1.clone())
+    } else {
+        None
+    }
+}
+
+fn store_auth(key: &str, auth: LfsAuth) {
+    if let Ok(slot) = LFS_AUTH_CACHE.get_or_init(|| Mutex::new(None)).lock() {
+        *slot = Some((key.to_string(), auth));
+    }
+}
+
+fn clear_auth_cache() {
+    if let Ok(slot) = LFS_AUTH_CACHE.get_or_init(|| Mutex::new(None)).lock() {
+        *slot = None;
+    }
 }
 
 async fn validate_blob(
@@ -537,7 +570,7 @@ async fn validate_blob(
     git_token: &Option<String>,
 ) -> Result<Option<UploadTicket>, String> {
     // Different ModelScope API generations serve this at different paths.
-    let candidates = [
+    let mut candidates = vec![
         format!(
             "{}/api/v1/repos/datasets/{}/{}/info/lfs/objects/batch",
             base, owner, dataset
@@ -570,6 +603,23 @@ async fn validate_blob(
     if let Some(cookie) = session {
         modes.push((None, Some(format!("m_session_id={}", cookie))));
         modes.push((Some(token.to_string()), Some(format!("m_session_id={}", cookie))));
+    }
+
+    // Try the combination that worked last time first — normally one request.
+    let auth_key = format!("{}|{}|{}", base, owner, dataset);
+    let preferred = cached_auth(&auth_key);
+    if let Some(preferred) = &preferred {
+        if let Some(position) = candidates.iter().position(|url| url == &preferred.url) {
+            let url = candidates.remove(position);
+            candidates.insert(0, url);
+        }
+        modes.sort_by_key(|(bearer, cookie)| {
+            if bearer == &preferred.bearer && cookie == &preferred.cookie {
+                0
+            } else {
+                1
+            }
+        });
     }
 
     let mut last_error = "Blob validation returned no objects".to_string();
@@ -605,6 +655,10 @@ async fn validate_blob(
             let status = response.status();
             let text = response.text().await.unwrap_or_default();
             if !status.is_success() {
+                if status == reqwest::StatusCode::UNAUTHORIZED {
+                    clear_login_cache();
+                    clear_auth_cache();
+                }
                 let message = serde_json::from_str::<Value>(&text)
                     .ok()
                     .map(|value| message_from(&value))
@@ -644,6 +698,14 @@ async fn validate_blob(
                 continue;
             }
             if let Some(object) = lfs_object(&body) {
+                store_auth(
+                    &auth_key,
+                    LfsAuth {
+                        url: url.clone(),
+                        bearer: bearer.clone(),
+                        cookie: cookie.clone(),
+                    },
+                );
                 return ticket_from_object(object);
             }
         }
@@ -1069,6 +1131,7 @@ pub async fn upload_file(
     dataset: &str,
     file_path: &str,
     file_name: &str,
+    hashes: &HashCache,
     channel: Channel<UploadProgress>,
     speed_limit: Arc<AtomicI64>,
     cancel: Arc<AtomicBool>,
