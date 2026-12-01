@@ -484,9 +484,7 @@ export const useStore = create<AppState>((set, get) => ({
     const name = normalizeDatasetName(get().setupName) || randomDatasetName();
     const license = get().setupLicense;
     const lookup = get().existingDataset;
-    const reuse = lookup?.exists && normalizeDatasetName(lookup.name) === name && lookup.owner === session.login
-      ? lookup
-      : null;
+    const reuse = lookup?.exists && normalizeDatasetName(lookup.name) === name ? lookup : null;
     const batchFiles: BatchFile[] = files.map((file) => ({
       path: file.path,
       name: file.name,
