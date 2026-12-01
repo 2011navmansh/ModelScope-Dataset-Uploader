@@ -459,7 +459,7 @@ fn store_login(key: &str, cookie: &Option<String>, git_token: &Option<String>) {
     if cookie.is_none() && git_token.is_none() {
         return;
     }
-    if let Ok(slot) = LOGIN_CACHE.get_or_init(|| Mutex::new(None)).lock() {
+    if let Ok(mut slot) = LOGIN_CACHE.get_or_init(|| Mutex::new(None)).lock() {
         *slot = Some(LoginCache {
             key: key.to_string(),
             at: Instant::now(),
@@ -470,7 +470,7 @@ fn store_login(key: &str, cookie: &Option<String>, git_token: &Option<String>) {
 }
 
 fn clear_login_cache() {
-    if let Ok(slot) = LOGIN_CACHE.get_or_init(|| Mutex::new(None)).lock() {
+    if let Ok(mut slot) = LOGIN_CACHE.get_or_init(|| Mutex::new(None)).lock() {
         *slot = None;
     }
 }
@@ -548,13 +548,13 @@ fn cached_auth(key: &str) -> Option<LfsAuth> {
 }
 
 fn store_auth(key: &str, auth: LfsAuth) {
-    if let Ok(slot) = LFS_AUTH_CACHE.get_or_init(|| Mutex::new(None)).lock() {
+    if let Ok(mut slot) = LFS_AUTH_CACHE.get_or_init(|| Mutex::new(None)).lock() {
         *slot = Some((key.to_string(), auth));
     }
 }
 
 fn clear_auth_cache() {
-    if let Ok(slot) = LFS_AUTH_CACHE.get_or_init(|| Mutex::new(None)).lock() {
+    if let Ok(mut slot) = LFS_AUTH_CACHE.get_or_init(|| Mutex::new(None)).lock() {
         *slot = None;
     }
 }
