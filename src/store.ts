@@ -13,7 +13,6 @@ import {
   STATUS_NUMBERS,
   type AuthSession,
   type BatchFile,
-  type CloudDataset,
   type DatasetLookup,
   type HistoryEntry,
   type SavedAccount,

@@ -1528,7 +1528,7 @@ pub async fn list_account_datasets(
             .cloned()
             .unwrap_or_default();
 
-        for item in datasets {
+        for item in &datasets {
             let value = |keys: &[&str]| -> String {
                 first_key(&item, keys)
                     .and_then(|v| v.as_str())
