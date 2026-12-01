@@ -276,6 +276,7 @@ pub async fn create_dataset(
         url,
         site: base,
         file_count: 0,
+        total_bytes: 0,
         created_at: Utc::now().to_rfc3339(),
     })
 }
