@@ -152,6 +152,8 @@ interface AppState {
   dragging: boolean;
   signingIn: boolean;
   loginStatus: string;
+  /** Sampled once per second; shared by the speed cards so both match. */
+  displaySpeed: number;
   setupFiles: SetupFile[] | null;
   existingDataset: DatasetLookup | null;
   checkingDataset: boolean;
@@ -184,6 +186,7 @@ interface AppState {
   openFilePicker: () => Promise<void>;
   openFolderPicker: () => Promise<void>;
   addFilesFromPaths: (paths: string[]) => Promise<void>;
+  setDisplaySpeed: (bytesPerSecond: number) => void;
   setSetupName: (name: string) => void;
   randomName: () => void;
   setSetupLicense: (license: string) => void;
@@ -234,6 +237,7 @@ export const useStore = create<AppState>((set, get) => ({
   dragging: false,
   signingIn: false,
   loginStatus: "Enter a ModelScope SDK token to connect your account.",
+  displaySpeed: 0,
   setupFiles: null,
   existingDataset: null,
   checkingDataset: false,
