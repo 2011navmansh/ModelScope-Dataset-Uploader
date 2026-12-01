@@ -530,7 +530,7 @@ async fn login_session(token: &str, base: &str) -> (Option<String>, Option<Strin
 #[derive(Clone)]
 struct LfsAuth {
     url: String,
-    bearer: Option<String>,
+    authorization: Option<String>,
     cookie: Option<String>,
 }
 
