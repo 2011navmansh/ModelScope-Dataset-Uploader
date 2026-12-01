@@ -46,6 +46,8 @@ pub fn run() {
             clear_history,
             get_datasets,
             inspect_dataset,
+            list_account_datasets,
+            save_datasets,
             app_version,
             check_for_update,
             download_and_install_update,

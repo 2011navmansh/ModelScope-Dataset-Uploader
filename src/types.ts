@@ -91,6 +91,18 @@ export interface DatasetStats {
   totalBytes: number;
 }
 
+export interface CloudDataset {
+  id: string;
+  name: string;
+  owner: string;
+  license: string;
+  url: string;
+  site: string;
+  fileCount: number;
+  totalBytes: number;
+  createdAt: string;
+}
+
 export interface DatasetLookup {
   exists: boolean;
   id: string;

@@ -8,6 +8,8 @@ use tauri::{AppHandle, Manager};
 
 const RELEASES_API: &str =
     "https://api.github.com/repos/2011navmansh/ModelScope-Dataset-Uploader/releases/latest";
+/// User-facing version shown in the UI (GitHub tag is `v2`).
+pub const DISPLAY_VERSION: &str = "2";
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -228,7 +230,7 @@ pub async fn check_for_update(app: AppHandle) -> Result<UpdateInfo, String> {
     Ok(UpdateInfo {
         available,
         version,
-        current_version: current,
+        current_version: DISPLAY_VERSION.to_string(),
         asset_name,
         download_url,
         updated_at: updated_at.clone(),
@@ -241,7 +243,7 @@ pub async fn check_for_update(app: AppHandle) -> Result<UpdateInfo, String> {
 
 #[tauri::command]
 pub fn app_version() -> String {
-    env!("CARGO_PKG_VERSION").to_string()
+    DISPLAY_VERSION.to_string()
 }
 
 /// Every version change starts clean: saved tokens, settings, transfer
