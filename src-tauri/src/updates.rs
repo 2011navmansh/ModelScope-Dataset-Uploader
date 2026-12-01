@@ -1,5 +1,6 @@
 use std::{fs, path::PathBuf, process::Command};
 
+use chrono::{DateTime, Utc};
 use reqwest::header;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -20,6 +21,10 @@ pub struct UpdateInfo {
     pub updated_at: String,
     pub size: u64,
     pub notes: String,
+    /// When this copy of the app was installed (exe creation time).
+    pub installed_at: String,
+    /// When the release asset on GitHub was last uploaded.
+    pub released_at: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
@@ -29,6 +34,7 @@ struct InstalledRelease {
     asset_name: String,
     updated_at: String,
     size: u64,
+    installed_at: String,
 }
 
 fn data_dir(app: &AppHandle) -> PathBuf {

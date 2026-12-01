@@ -1,5 +1,15 @@
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { CheckCircle2, ExternalLink, Globe2, KeyRound, LogOut, ShieldCheck } from "lucide-react";
+import {
+  CheckCircle2,
+  Download,
+  ExternalLink,
+  Globe2,
+  KeyRound,
+  Loader2,
+  LogOut,
+  RefreshCw,
+  ShieldCheck,
+} from "lucide-react";
 
 import { BrandMark } from "./layout/Brand";
 
@@ -15,6 +25,12 @@ export function SettingsView() {
   const privacyMode = useStore((state) => state.privacyMode);
   const togglePrivacy = useStore((state) => state.togglePrivacy);
   const logout = useStore((state) => state.logout);
+  const update = useStore((state) => state.update);
+  const checkingUpdate = useStore((state) => state.checkingUpdate);
+  const updating = useStore((state) => state.updating);
+  const updateError = useStore((state) => state.updateError);
+  const checkForUpdate = useStore((state) => state.checkForUpdate);
+  const installUpdate = useStore((state) => state.installUpdate);
   const site = session?.site ?? settings.Site;
 
   return (
@@ -136,6 +152,38 @@ export function SettingsView() {
               Session tokens live in the app data directory and are never sent anywhere except the ModelScope
               endpoint selected above. UI preferences use browser localStorage.
             </p>
+          </div>
+        </Card>
+
+        <Card className="flex flex-wrap items-center gap-4 px-5 py-4 lg:col-span-2">
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] border border-accent/25 bg-accent-soft/60 text-accent">
+            <Download className="h-4 w-4" />
+          </div>
+          <div className="min-w-0 flex-1">
+            <p className="text-[13px] font-semibold text-ink">Software updates</p>
+            <p className="mt-0.5 font-mono text-[10px] text-muted">
+              {update?.available
+                ? `v${update.currentVersion} → v${update.version} available on GitHub`
+                : `v${update?.currentVersion ?? "1.0.0"} · up to date`}
+            </p>
+            {updateError && <p className="mt-1 text-[10px] text-danger">{updateError}</p>}
+          </div>
+          <div className="flex items-center gap-2">
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => void checkForUpdate()}
+              disabled={checkingUpdate || updating}
+            >
+              <RefreshCw className={checkingUpdate ? "h-3.5 w-3.5 animate-spin" : "h-3.5 w-3.5"} />
+              Check now
+            </Button>
+            {update?.available && (
+              <Button variant="primary" size="sm" onClick={() => void installUpdate()} disabled={updating}>
+                {updating ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />}
+                {updating ? "Installing…" : "Download & install"}
+              </Button>
+            )}
           </div>
         </Card>
 
