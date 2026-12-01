@@ -33,6 +33,7 @@ export default function App() {
       <SuccessOverlay />
       <DragOverlay />
       <ToastStack />
+      <UpdateBanner />
     </div>
   );
 }
