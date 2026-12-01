@@ -992,7 +992,7 @@ pub async fn upload_file(
 ) -> Result<u64, String> {
     let base = normalize_site(site)?;
     let client = api_client(token)?;
-    let session = login_session_cookie(token, &base).await;
+    let (session, git_token) = login_session(token, &base).await;
     let total = tokio::fs::metadata(file_path)
         .await
         .map_err(|e| format!("Could not read {}: {}", file_name, e))?
@@ -1085,7 +1085,7 @@ pub async fn upload_batch(
 ) -> Result<u64, String> {
     let base = normalize_site(site)?;
     let client = api_client(token)?;
-    let session = login_session_cookie(token, &base).await;
+    let (session, git_token) = login_session(token, &base).await;
     let id = upload_id.to_string();
 
     let indices = plan
