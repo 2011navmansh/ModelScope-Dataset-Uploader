@@ -28,6 +28,19 @@ export function formatEta(seconds: number): string {
   return [hours, minutes, rest].map((n) => n.toString().padStart(2, "0")).join(":");
 }
 
+export function formatDate(iso: string): string {
+  if (!iso) return "—";
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return "—";
+  return date.toLocaleString(undefined, {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
 export function basename(path: string): string {
   const parts = path.split(/[\\/]/);
   return parts[parts.length - 1] || path;

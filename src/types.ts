@@ -100,6 +100,8 @@ export interface UpdateInfo {
   updatedAt: string;
   size: number;
   notes: string;
+  installedAt: string;
+  releasedAt: string;
 }
 
 export interface UploadItem {

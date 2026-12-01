@@ -186,12 +186,20 @@ pub async fn check_for_update(app: AppHandle) -> Result<UpdateInfo, String> {
         .collect();
 
     let installed = load_installed(&app);
+    let installed_at = if installed.installed_at.is_empty() {
+        app_installed_at()
+    } else {
+        installed.installed_at.clone()
+    };
+
     let newer = version_tuple(&version) > version_tuple(&current);
     let replaced = installed.version == version
         && (installed.asset_name != asset_name
             || installed.updated_at != updated_at
             || installed.size != size);
-    let available = newer || replaced;
+    // Newest signal: the GitHub asset was uploaded after this copy was installed.
+    let newer_file = uploaded_after_install(&updated_at, &installed_at);
+    let available = newer || replaced || newer_file;
 
     if installed.version.is_empty() {
         save_installed(
@@ -201,6 +209,7 @@ pub async fn check_for_update(app: AppHandle) -> Result<UpdateInfo, String> {
                 asset_name: asset_name.clone(),
                 updated_at: updated_at.clone(),
                 size,
+                installed_at: installed_at.clone(),
             },
         );
     }
@@ -211,9 +220,11 @@ pub async fn check_for_update(app: AppHandle) -> Result<UpdateInfo, String> {
         current_version: current,
         asset_name,
         download_url,
-        updated_at,
+        updated_at: updated_at.clone(),
         size,
         notes,
+        installed_at,
+        released_at: updated_at,
     })
 }
 
@@ -260,6 +271,7 @@ pub async fn download_and_install_update(app: AppHandle, info: UpdateInfo) -> Re
             asset_name: info.asset_name.clone(),
             updated_at: info.updated_at.clone(),
             size: info.size,
+            installed_at: info.installed_at.clone(),
         },
     );
 

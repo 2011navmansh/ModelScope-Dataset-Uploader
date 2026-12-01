@@ -14,7 +14,7 @@ import {
 import { BrandMark } from "./layout/Brand";
 
 import { useStore } from "../store";
-import { secureToken } from "../lib/format";
+import { formatDate, secureToken } from "../lib/format";
 import { SITES } from "../types";
 import { Button, Card, Toggle } from "./ui";
 
@@ -166,6 +166,11 @@ export function SettingsView() {
                 ? `v${update.currentVersion} → v${update.version} available on GitHub`
                 : `v${update?.currentVersion ?? "1.0.0"} · up to date`}
             </p>
+            {update && (
+              <p className="mt-1 font-mono text-[10px] text-faint">
+                Installed {formatDate(update.installedAt)} · release file {formatDate(update.releasedAt)}
+              </p>
+            )}
             {updateError && <p className="mt-1 text-[10px] text-danger">{updateError}</p>}
           </div>
           <div className="flex items-center gap-2">

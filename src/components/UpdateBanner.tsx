@@ -2,7 +2,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import { Download, Loader2, X } from "lucide-react";
 
 import { useStore } from "../store";
-import { formatSize } from "../lib/format";
+import { formatDate } from "../lib/format";
 
 /** Small top popup shown when GitHub reports a newer release. */
 export function UpdateBanner() {
@@ -34,8 +34,8 @@ export function UpdateBanner() {
               <div className="min-w-0 flex-1">
                 <p className="text-[12px] font-semibold text-ink">New update available</p>
                 <p className="mt-0.5 font-mono text-[10px] text-muted">
-                  v{update.currentVersion} → v{update.version} ·{" "}
-                  {update.size > 0 ? formatSize(update.size) : update.assetName}
+                  v{update.currentVersion} → v{update.version} · installed {formatDate(update.installedAt)} ·
+                  released {formatDate(update.releasedAt)}
                 </p>
               </div>
               <button
