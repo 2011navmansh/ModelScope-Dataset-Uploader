@@ -1143,7 +1143,7 @@ pub async fn upload_file(
         .await
         .map_err(|e| format!("Could not read {}: {}", file_name, e))?
         .len();
-    let sha = compute_sha256(file_path).await?;
+    let sha = hash_for_file(file_path, hashes).await?;
     let lfs = uses_lfs(file_name, total);
     let id = upload_id.to_string();
 
@@ -1225,6 +1225,7 @@ pub async fn upload_batch(
     batch_index: usize,
     cooldown_seconds: u64,
     already_committed: &[String],
+    hashes: &HashCache,
     channel: Channel<UploadProgress>,
     speed_limit: Arc<AtomicI64>,
     cancel: Arc<AtomicBool>,
@@ -1267,7 +1268,7 @@ pub async fn upload_batch(
             continue;
         }
 
-        let sha = compute_sha256(&file.path).await?;
+        let sha = hash_for_file(&file.path, hashes).await?;
         let lfs = uses_lfs(&file.name, file.size);
         let operation = if lfs {
             match validate_blob_with_retry(token, &base, owner, dataset, &sha, file.size, &session, &git_token).await {
