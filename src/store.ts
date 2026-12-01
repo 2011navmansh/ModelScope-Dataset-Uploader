@@ -697,6 +697,34 @@ export const useStore = create<AppState>((set, get) => ({
     set({ datasets: next });
   },
 
+  async syncCloudDatasets() {
+    const session = get().session;
+    if (!session) return;
+    set({ syncingDatasets: true, syncError: "" });
+    try {
+      const cloud = await api.listAccountDatasets({
+        token: session.token,
+        site: session.site,
+        owner: session.login,
+      });
+      const datasets: SavedDataset[] = cloud.map((item) => ({
+        Id: item.id,
+        Name: item.name,
+        Owner: item.owner,
+        License: item.license,
+        Url: item.url,
+        Site: item.site,
+        FileCount: item.fileCount,
+        TotalBytes: item.totalBytes,
+        CreatedAt: item.createdAt || new Date().toISOString(),
+      }));
+      await api.saveDatasets(datasets);
+      set({ datasets, syncingDatasets: false });
+    } catch (error) {
+      set({ syncingDatasets: false, syncError: errorMessage(error) });
+    }
+  },
+
   async checkForUpdate() {
     set({ checkingUpdate: true, updateError: "" });
     try {

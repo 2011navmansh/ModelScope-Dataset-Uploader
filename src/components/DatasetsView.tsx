@@ -1,5 +1,5 @@
 import { useEffect, useMemo } from "react";
-import { Copy, Database, ExternalLink, Globe2, Plus, RefreshCw } from "lucide-react";
+import { Copy, Database, ExternalLink, Globe2, Loader2, Plus, RefreshCw } from "lucide-react";
 
 import { useStore } from "../store";
 import { formatSize } from "../lib/format";
@@ -11,12 +11,14 @@ export function DatasetsView() {
   const openLink = useStore((state) => state.openLink);
   const openFilePicker = useStore((state) => state.openFilePicker);
   const session = useStore((state) => state.session);
-  const refreshDatasetCounts = useStore((state) => state.refreshDatasetCounts);
+  const syncCloudDatasets = useStore((state) => state.syncCloudDatasets);
+  const syncing = useStore((state) => state.syncingDatasets);
+  const syncError = useStore((state) => state.syncError);
 
-  // Sync with the signed-in ModelScope account whenever this view is opened.
+  // Fetch every dataset on the account, with real file counts/sizes.
   useEffect(() => {
-    if (session) void refreshDatasetCounts();
-  }, [session?.token, refreshDatasetCounts]);
+    if (session) void syncCloudDatasets();
+  }, [session?.token, syncCloudDatasets]);
 
   const rows = useMemo(() => [...datasets].reverse(), [datasets]);
 
@@ -25,7 +27,7 @@ export function DatasetsView() {
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="text-[22px] font-semibold tracking-[-0.025em] text-ink">Datasets</h1>
-          <p className="mt-1 text-[12px] text-muted">Public datasets created from this device.</p>
+          <p className="mt-1 text-[12px] text-muted">Public datasets on your ModelScope account.</p>
         </div>
         <Button variant="primary" onClick={() => void openFilePicker()}>
           <Plus className="h-4 w-4" />
@@ -44,17 +46,25 @@ export function DatasetsView() {
             <div className="flex items-center gap-2">
               <button
                 type="button"
-                onClick={() => void refreshDatasetCounts()}
-                title="Sync file counts from ModelScope"
-                className="inline-flex h-7 items-center gap-1.5 rounded-full border border-line bg-canvas px-2.5 text-[10px] text-muted transition-colors hover:text-accent"
+                onClick={() => void syncCloudDatasets()}
+                disabled={syncing}
+                title="Fetch all datasets from your ModelScope account"
+                className="inline-flex h-7 items-center gap-1.5 rounded-full border border-line bg-canvas px-2.5 text-[10px] text-muted transition-colors hover:text-accent disabled:opacity-60"
               >
-                <RefreshCw className="h-3 w-3" /> Sync
+                {syncing ? <Loader2 className="h-3 w-3 animate-spin" /> : <RefreshCw className="h-3 w-3" />}
+                {syncing ? "Syncing…" : "Sync"}
               </button>
               <span className="inline-flex items-center gap-1 rounded-full border border-accent/25 bg-accent-soft/40 px-2 py-0.5 text-[10px] text-accent">
                 <Globe2 className="h-3 w-3" /> Public
               </span>
             </div>
           </div>
+
+          {syncError && (
+            <p className="border-b border-line px-5 py-2 text-[10px] text-danger">
+              Sync failed: {syncError}
+            </p>
+          )}
 
           {rows.length === 0 ? (
             <div className="flex flex-col items-center justify-center px-5 py-20 text-center">
