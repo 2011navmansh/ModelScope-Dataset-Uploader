@@ -131,6 +131,14 @@ pub struct DatasetStats {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct HashEntry {
+    pub size: u64,
+    pub modified: i64,
+    pub sha256: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct DatasetLookup {
     pub exists: bool,
     pub id: String,

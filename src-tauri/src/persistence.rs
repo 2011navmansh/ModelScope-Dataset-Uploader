@@ -1,9 +1,11 @@
-use std::path::PathBuf;
+use std::{collections::HashMap, path::PathBuf};
 
 use serde::{de::DeserializeOwned, Serialize};
 use tauri::{AppHandle, Manager};
 
-use crate::models::{AppSettings, SavedAccount, SavedDataset, UploadCheckpoint, UploadHistoryEntry};
+use crate::models::{
+    AppSettings, HashEntry, SavedAccount, SavedDataset, UploadCheckpoint, UploadHistoryEntry,
+};
 
 fn data_dir(app: &AppHandle) -> PathBuf {
     let dir = app
@@ -63,6 +65,14 @@ pub fn save_datasets(app: &AppHandle, datasets: &[SavedDataset]) {
 
 pub fn checkpoint_key(site: &str, owner: &str, dataset: &str) -> String {
     format!("{}|{}|{}", site.trim_end_matches('/'), owner, dataset)
+}
+
+pub fn load_hashes(app: &AppHandle) -> HashMap<String, HashEntry> {
+    load_json(app, "hashes.json").unwrap_or_default()
+}
+
+pub fn save_hashes(app: &AppHandle, hashes: &HashMap<String, HashEntry>) {
+    save_json(app, "hashes.json", hashes);
 }
 
 pub fn load_checkpoints(app: &AppHandle) -> Vec<UploadCheckpoint> {
