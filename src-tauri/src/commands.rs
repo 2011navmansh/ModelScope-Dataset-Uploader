@@ -10,8 +10,7 @@ use crate::{
     batching,
     modelscope,
     models::{
-        AppSettings, AuthSession, BatchFile, DatasetLookup, DatasetStats, HashEntry, SavedAccount,
-        SavedDataset,
+        AppSettings, AuthSession, BatchFile, DatasetLookup, DatasetStats, SavedAccount, SavedDataset,
         UploadCheckpoint, UploadHistoryEntry, UploadPlan, UploadProgress,
     },
     persistence,
