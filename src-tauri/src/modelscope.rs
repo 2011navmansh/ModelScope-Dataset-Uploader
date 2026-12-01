@@ -1210,38 +1210,25 @@ pub async fn upload_file(
         }))
     };
 
+    let lfs_operation = || json!({
+        "action": "create",
+        "path": file_name,
+        "type": "lfs",
+        "size": total,
+        "sha256": sha,
+        "content": "",
+        "encoding": ""
+    });
     let operation: Value = if lfs {
-        match validate_blob_with_retry(token, &base, owner, dataset, &sha, total, &session, &git_token).await {
-            Ok(Some(ticket)) => {
-                upload_blob_with_retry(
-                    &client, &ticket, token, file_path, total, 0, total, upload_id, &channel, speed_limit, cancel,
-                )
-                .await?;
-                json!({
-                    "action": "create",
-                    "path": file_name,
-                    "type": "lfs",
-                    "size": total,
-                    "sha256": sha,
-                    "content": "",
-                    "encoding": ""
-                })
-            }
-            Ok(None) => {
-                emit(&channel, &id, 100.0, 0.0, 0, 0.0, false);
-                json!({
-                    "action": "create",
-                    "path": file_name,
-                    "type": "lfs",
-                    "size": total,
-                    "sha256": sha,
-                    "content": "",
-                    "encoding": ""
-                })
-            }
-            Err(_error) if total <= 5 * 1024 * 1024 => {
-                // Some sites reject LFS batching for small binary files. Falling
-                // back to an inline commit still gets the file onto ModelScope.
+        match upload_blob_with_retry(
+            &client, token, &base, owner, dataset, &sha, total, file_path, 0, total, upload_id,
+            &channel, speed_limit, cancel, &session, &git_token,
+        )
+        .await
+        {
+            Ok(()) => lfs_operation(),
+            Err(error) if error != "cancelled" && total <= 5 * 1024 * 1024 => {
+                // Some sites reject LFS batching for small binary files.
                 inline_operation().await?
             }
             Err(error) => return Err(error),
@@ -1327,33 +1314,27 @@ pub async fn upload_batch(
             String::new()
         };
         let operation = if lfs {
-            match validate_blob_with_retry(token, &base, owner, dataset, &sha, file.size, &session, &git_token).await {
-                Ok(Some(ticket)) => {
-                    upload_blob_with_retry(
-                        &client,
-                        &ticket,
-                        token,
-                        &file.path,
-                        file.size,
-                        copied,
-                        total,
-                        &id,
-                        &channel,
-                        speed_limit.clone(),
-                        cancel.clone(),
-                    )
-                    .await?;
-                    json!({
-                        "action": "create",
-                        "path": file.name,
-                        "type": "lfs",
-                        "size": file.size,
-                        "sha256": sha,
-                        "content": "",
-                        "encoding": ""
-                    })
-                }
-                Ok(None) => json!({
+            match upload_blob_with_retry(
+                &client,
+                token,
+                &base,
+                owner,
+                dataset,
+                &sha,
+                file.size,
+                &file.path,
+                copied,
+                total,
+                &id,
+                &channel,
+                speed_limit.clone(),
+                cancel.clone(),
+                &session,
+                &git_token,
+            )
+            .await
+            {
+                Ok(()) => json!({
                     "action": "create",
                     "path": file.name,
                     "type": "lfs",
@@ -1362,7 +1343,7 @@ pub async fn upload_batch(
                     "content": "",
                     "encoding": ""
                 }),
-                Err(_error) if file.size <= 5 * 1024 * 1024 => {
+                Err(error) if error != "cancelled" && file.size <= 5 * 1024 * 1024 => {
                     let bytes = tokio::fs::read(&file.path)
                         .await
                         .map_err(|e| format!("Could not read {}: {}", file.name, e))?;
