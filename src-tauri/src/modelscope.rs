@@ -18,8 +18,8 @@ use tauri::ipc::Channel;
 use tokio::io::AsyncReadExt;
 
 use crate::models::{
-    AuthSession, BatchFile, DatasetLookup, DatasetStats, HashEntry, SavedDataset, UploadPlan,
-    UploadProgress,
+    AuthSession, BatchFile, CloudDataset, DatasetLookup, DatasetStats, HashEntry, SavedDataset,
+    UploadPlan, UploadProgress,
 };
 
 type HashCache = Arc<Mutex<HashMap<String, HashEntry>>>;

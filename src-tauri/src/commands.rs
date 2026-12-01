@@ -10,7 +10,8 @@ use crate::{
     batching,
     modelscope,
     models::{
-        AppSettings, AuthSession, BatchFile, DatasetLookup, DatasetStats, SavedAccount, SavedDataset,
+        AppSettings, AuthSession, BatchFile, CloudDataset, DatasetLookup, DatasetStats, SavedAccount,
+        SavedDataset,
         UploadCheckpoint, UploadHistoryEntry, UploadPlan, UploadProgress,
     },
     persistence,
@@ -256,6 +257,24 @@ pub fn file_info(path: String) -> Result<(String, u64), String> {
 #[tauri::command]
 pub fn expand_paths(paths: Vec<String>) -> Result<Vec<String>, String> {
     modelscope::expand_paths(paths)
+}
+
+/// Pulls all datasets from the signed-in ModelScope account.
+#[tauri::command]
+pub async fn list_account_datasets(
+    token: String,
+    site: String,
+    owner: String,
+) -> Result<Vec<CloudDataset>, String> {
+    modelscope::list_account_datasets(&token, &site, &owner)
+        .await
+        .map_err(clean)
+}
+
+#[tauri::command]
+pub fn save_datasets(app: AppHandle, datasets: Vec<SavedDataset>) -> Result<(), String> {
+    persistence::save_datasets(&app, &datasets);
+    Ok(())
 }
 
 /// Checks whether a dataset name already exists on ModelScope and reads its license.
