@@ -139,6 +139,20 @@ pub struct HashEntry {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct CloudDataset {
+    pub id: String,
+    pub name: String,
+    pub owner: String,
+    pub license: String,
+    pub url: String,
+    pub site: String,
+    pub file_count: u64,
+    pub total_bytes: u64,
+    pub created_at: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct DatasetLookup {
     pub exists: bool,
     pub id: String,
