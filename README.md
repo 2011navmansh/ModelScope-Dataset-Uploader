@@ -2,98 +2,195 @@
 
 > **Publish public ModelScope datasets from a fast, focused desktop window.**
 >
-> Drop files, roll a dataset name, pick a license, and watch live speed, progress and ETA.
+> Drop files, review a pre-upload plan, pick a license, and watch live speed, progress and ETA — while the upload engine keeps commits safely below ModelScope's rate limit.
+
+[![Version](https://img.shields.io/badge/version-3.0.0-blue.svg)](https://github.com/2011navmansh/ModelScope-Dataset-Uploader/releases)
+[![Platform](https://img.shields.io/badge/platform-Windows%2010%2F11%20x64-lightgrey.svg)](https://github.com/2011navmansh/ModelScope-Dataset-Uploader/releases)
+[![Stack](https://img.shields.io/badge/stack-Tauri%202%20%C2%B7%20Rust%20%C2%B7%20React%2018-0a3a6b.svg)](#architecture)
+[![License](https://img.shields.io/badge/credit-Navmansh%20sen-green.svg)](#credits)
+
+## Screenshots
+
+Every screen is available in **dark** and **light** themes.
+
+### Sign in
+
+| Dark | Light |
+| --- | --- |
+| ![Login screen in dark mode](docs/screenshots/01-login-dark.png) | ![Login screen in light mode](docs/screenshots/02-login-light.png) |
+
+### Dashboard
+
+| Dark | Light |
+| --- | --- |
+| ![Dashboard in dark mode](docs/screenshots/03-dashboard-dark.png) | ![Dashboard in light mode](docs/screenshots/04-dashboard-light.png) |
+
+### Create & upload dialog (pre-upload scan)
+
+| Dark | Light |
+| --- | --- |
+| ![Upload plan dialog in dark mode](docs/screenshots/05-setup-dark.png) | ![Upload plan dialog in light mode](docs/screenshots/06-setup-light.png) |
+
+### Datasets
+
+| Dark | Light |
+| --- | --- |
+| ![Datasets list in dark mode](docs/screenshots/07-datasets-dark.png) | ![Datasets list in light mode](docs/screenshots/08-datasets-light.png) |
+
+### Other screens
+
+| Transfer logs | Bandwidth |
+| --- | --- |
+| ![Transfer logs](docs/screenshots/09-transfer-logs-dark.png) | ![Bandwidth control](docs/screenshots/10-bandwidth-dark.png) |
+
+| Account & settings (dark) | Account & settings (light) |
+| --- | --- |
+| ![Settings in dark mode](docs/screenshots/11-settings-dark.png) | ![Settings in light mode](docs/screenshots/12-settings-light.png) |
+
+### Moments
+
+| Success | Drag & drop |
+| --- | --- |
+| ![Upload complete overlay](docs/screenshots/13-success-dark.png) | ![Drag and drop overlay](docs/screenshots/14-drag-dark.png) |
+
+| Live transfer | Uploads activity |
+| --- | --- |
+| ![Live transfer card](docs/screenshots/15-live-transfer-dark.png) | ![Uploads activity table](docs/screenshots/16-uploads-activity-dark.png) |
+
+![Update available banner](docs/screenshots/17-update-banner-dark.png)
+
+---
 
 | | |
 | --- | --- |
 | **Application** | ModelScope Dataset Uploader |
-| **Version** | 1.0.0 |
-| **Platform** | Windows 10 / 11 (x64), plus web UI via Vite |
+| **Version** | 3.0.0 |
+| **Platform** | Windows 10 / 11 (x64), plus a web UI via Vite |
 | **Built with** | Tauri 2 · Rust · React 18 · TypeScript · Tailwind CSS · Framer Motion · Zustand |
 | **Site** | `https://www.modelscope.ai` |
 | **Developer / Credit** | **Navmansh sen** |
-
-The interface is an intentional adaptation of `Github-release-uploader`: the same semantic colour tokens, Inter typography, split login card, frameless title bar, spring-animated modal and drag overlay, live transfer card and activity table — repointed at the ModelScope Hub.
 
 ---
 
 ## Features
 
-- **Token sign-in with a real connection test** — `GET /openapi/v1/users/me` with `Authorization: Bearer <token>`; the token is saved in the Tauri app-data directory and restored on launch. Privacy mode hides it in the UI.
-- **Single ModelScope site** — modelscope.ai. Each saved account remembers the token used for it.
-- **Window-wide drag and drop**, native file picker and recursive folder picker for single files, multiple files or whole directories.
-- **Create & upload modal** opened immediately on drop/selection:
-  - random, catchy, valid dataset name with a 🎲 shuffle button and free manual editing;
-  - random license from the strict 15-item allowlist, with a searchable dropdown;
-  - visibility hardcoded to **Public** (`visibility: "public"`);
-  - **Enter** or **Create & Upload** to start, **Escape** or **Cancel** to abort.
-- **Pre-upload scan and adaptive batch commits** — the setup dialog shows file count, total size, files per commit and the commit estimate before anything is uploaded. Files per commit follow the bucketing rules (1 / 2 / `max(5, ceil(n/5))` / `ceil(n/5)` / 200–400) and a 3 GB per-commit size cap, normally keeping a multi-file upload to about five commits.
-- **Rate-limit protection** — blobs are streamed first, then each batch is committed once with a single multi-action commit request. A configurable cooldown (default 6 s) separates commits; HTTP 429 / `E1021` pauses for 60 seconds and retries the same batch without re-uploading blobs.
-- **Resumable checkpoints** — committed batches are recorded in `checkpoints.json`. Interrupted uploads can be resumed from the Uploads activity bar, and already-committed batches are skipped.
-- **Fast SDK-compatible uploads** — SHA-256 + git-lfs batch presigning and streaming blob PUT for binary/large files; inline base64 commit for small text files. Transfers are retried automatically on network errors and 5xx responses.
-- **Live telemetry** — per-file progress, speed, uploaded/total size and ETA, coalesced to one React update per animation frame.
-- **Completion state** — success animation, dataset URL, one-click copy with feedback, open in browser and upload-another actions.
-- **Queue controls** — pause, resume, retry, cancel, remove and clear; local transfer history.
-- **Bandwidth cap** — presets and custom KB/s, enforced between chunks in the Rust worker.
+### Authentication
+- Token sign-in with a real connection test: `GET /openapi/v1/users/me` with `Authorization: Bearer <token>`.
+- Token is stored in the Tauri app-data directory and restored on launch; privacy mode hides it in the UI.
+- Use a **Write-permission SDK token**. Read-only tokens cannot upload, and admin/fine-grained tokens may lack repository write scope. Get one at `{site}/my/myaccesstoken`.
+
+### Pre-upload scan
+Before any dataset is created or blob is streamed, the setup dialog shows:
+- **Total files** and **total size**
+- **Files per commit** and the number of planned commits
+- Cooldown, E1021 protection and checkpoint-resume note
+
+Pasting the name of an existing dataset looks it up on ModelScope, auto-detects its license, and adds files to that dataset instead of creating a duplicate.
+
+### Adaptive batch commits
+The engine groups files so a normal upload needs about five commits:
+
+| Total files | Files per commit |
+| --- | --- |
+| 1 | 1 |
+| 2–15 | 2 |
+| 16–100 | `max(5, ceil(n / 5))` |
+| 101–500 | `ceil(n / 5)` |
+| > 500 | 200–400 |
+
+A **3 GB per-commit size cap** splits batches further so no single commit becomes too large or times out. Every batch is uploaded with one multi-action commit request instead of `upload_file` per file. The Python reference script uses `HubApi.upload_folder` with staged symlinks and `allow_patterns` for the same behaviour.
+
+### Rate-limit protection and resume
+- Configurable cooldown between commits (default 6 s, adjustable in Settings).
+- HTTP 429 / `E1021` → pause 60 s and retry the current batch without losing progress; repeated hits back off further.
+- `checkpoints.json` records committed batches; interrupted uploads resume cleanly and never re-commit finished batches.
+- Blob retries re-validate to get a fresh presigned URL, so pausing or changing VPN/proxy/DNS does not strand an upload with a stale URL.
+
+### Large-file engine
+- SHA-256 + Git-LFS batch presigning and streaming blob PUT for binary/large files.
+- Git-LFS Basic authentication (`oauth2:<token>`) with the SDK-style fallback chain.
+- The SDK token is never sent to the external presigned storage host.
+- SHA-256 cache, 30-minute login-session cache, and inline files that skip hashing/login entirely keep startup fast.
+
+### Live telemetry
+- Per-file progress, speed, uploaded/total size and ETA, coalesced to one React update per animation frame.
+- A compact Total Speed instrument samples once per second and eases the curve smoothly between samples; the Live transfer card uses the same sampled speed so both numbers match.
+- Theme-aware: the speed card adapts to both dark and light mode.
+
+### Datasets and cloud sync
+- **Sync** fetches every dataset on the signed-in ModelScope account and shows real file count and total size.
+- Generated files — `.gitattributes`, `README.md`, `.gitignore`, `.gitmodules`, `.gitkeep` — are excluded from every count and size.
+- Completion state with success animation, dataset URL, one-click copy, open in browser and upload-another actions.
+- Queue controls: pause, resume, retry, cancel, remove and clear; local transfer history.
+
+### Auto-updater
+- Checks GitHub releases on launch and from Settings → Software updates.
+- A small top banner announces a new version with installed and released dates.
+- Clicking it downloads the NSIS installer, closes the app, installs silently and relaunches the new version.
+- Update detection compares the installed release tag and asset timestamp, so the same release is never offered twice.
+- Any version change wipes local auth/data for a clean first run.
 
 ---
 
 ## Architecture
 
-```
+```text
 React 18 + TypeScript + Vite
-        ├── Zustand store         all UI state, queue and orchestration
-        ├── Tailwind CSS          semantic design tokens (same as the reference app)
-        ├── Framer Motion         modal, overlay, toast and success motion
+        ├── Zustand store         UI state, queue, orchestration, sampled telemetry
+        ├── Tailwind CSS          semantic design tokens, light/dark themes
+        ├── Framer Motion         modal, overlays, toasts, success motion
         └── Tauri invoke/Channel  typed commands + streamed progress
                     │
 Rust / Tauri 2 backend
         ├── batching.rs           pre-upload scan and batch-size rules (unit-tested)
         ├── commands.rs           command surface, cancellation map, checkpoints
-        ├── modelscope.rs         REST client, LFS upload engine, batch commits, E1021 backoff
-        ├── models.rs             serde contracts
-        └── persistence.rs        JSON accounts / settings / history / datasets
+        ├── modelscope.rs         REST client, LFS engine, auth negotiation, E1021 backoff
+        ├── persistence.rs        JSON state, hash cache
+        ├── updates.rs            GitHub release check, silent installer, data reset
+        └── models.rs             serde contracts
 ```
 
 ### ModelScope endpoints used
 
 | Purpose | Request |
 | --- | --- |
-| Validate token / get username | `GET {site}/openapi/v1/users/me` |
-| Create public dataset | `POST {site}/openapi/v1/datasets` with `{owner, repo_name, visibility:"public", license:"<spdx>"}`; falls back to legacy `POST {site}/api/v1/datasets` with `Visibility: 5` |
-| Presign blob | `POST {site}/api/v1/repos/datasets/{owner}/{name}/info/lfs/objects/batch` |
-| Stream blob | `PUT <presigned href>` with `Authorization: Bearer` and `m_session_id` cookie |
-| Commit file | `POST {site}/api/v1/repos/datasets/{owner}/{name}/commit/master` |
-| Dataset URL | `{site}/datasets/{owner}/{name}/files` (opens the Files and versions tab) |
-
-Display license names are translated to the SPDX identifiers the Hub backend expects (`Apache License 2.0` → `apache-2.0`, `MIT License` → `mit`, etc.), matching the official SDK's conversion table. Files above 64 KB — or with dataset data suffixes such as `.jsonl`, `.parquet`, `.zip`, `.png` — use LFS mode; everything else is committed inline.
-
-A Python SDK equivalent of the same flow is in `scripts/modelscope_sdk_example.py`.
+| Validate token / username | `GET /openapi/v1/users/me` |
+| Create public dataset | `POST /openapi/v1/datasets` (legacy fallback `POST /api/v1/datasets`) |
+| List account datasets | `GET /openapi/v1/datasets?owner=…` |
+| Dataset files / sizes | `GET /api/v1/datasets/{id}/repo/tree` |
+| Presign blob | `POST …/info/lfs/objects/batch` |
+| Stream blob | `PUT <presigned href>` |
+| Commit files | `POST …/commit/master` (one request per batch) |
 
 ---
 
 ## Install & build
 
+Download the latest installer from [Releases](https://github.com/2011navmansh/ModelScope-Dataset-Uploader/releases):
+
+- `ModelScope Dataset Uploader_3.0.0_x64-setup.exe` — NSIS installer
+- `ModelScope Dataset Uploader_3.0.0_x64_en-US.msi` — MSI installer
+- `Portable.zip` — no-install portable build
+
+From source:
+
 ```powershell
 npm install
 npm run build          # TypeScript + Vite production bundle
-npm run tauri dev       # desktop app in development mode
-npm run tauri:build     # installers + portable copy (recommended)
-npm run tauri build     # installers only
+npm run tauri dev      # desktop app in development mode
+npm run tauri:build    # installers + portable copy (recommended)
 ```
 
-`npm run tauri:build` runs the release build and then always prepares the portable package:
+`npm run tauri:build` also prepares:
 
 ```text
 src-tauri/target/release/bundle/Portable/          (exe + README)
-src-tauri/target/release/bundle/Portable.zip       (release-ready ZIP of that folder)
+src-tauri/target/release/bundle/Portable.zip
 ```
 
-The frontend assets are embedded in the exe, so the ZIP only needs the executable plus its README. Windows 10/11 with WebView2 Runtime (preinstalled on modern Windows) can run it directly.
+The frontend assets are embedded in the exe, so only the executable and its README are needed to run portable. Windows 10/11 with WebView2 Runtime (preinstalled on modern Windows) is required.
 
-Web UI preview (`npm run dev`) renders the complete interface; real authentication and uploads require the Tauri backend because file paths, native dialogs and the REST client live in Rust.
-
-Regenerate app icons with `python scripts/generate-icons.py` (Pillow).
+The web UI preview (`npm run dev`) renders the complete interface; real authentication, uploads and cloud sync require the Tauri backend.
 
 ---
 
@@ -104,19 +201,14 @@ Stored in the Tauri app-data directory:
 | File | Contents |
 | --- | --- |
 | `accounts.json` | Saved SDK tokens, usernames and sites |
-| `settings.json` | Site, speed limit and tray/startup flags |
-| `datasets.json` | Datasets created from this device |
+| `settings.json` | Site, speed limit, cooldown and tray/startup flags |
+| `datasets.json` | Datasets shown in the Datasets view |
 | `uploads.json` | Transfer history |
-| `checkpoints.json` | Per-dataset committed batch indices and their files |
+| `checkpoints.json` | Committed batch indices and their files |
+| `hashes.json` | Cached SHA-256 values for retry/resume |
+| `update_state.json` / `app_version.txt` | Updater baseline and version marker |
 
-UI-only preferences (theme, privacy mode) use `localStorage` keys `msdu.theme` and `msdu.privacy`.
-
----
-
-## Notes
-
-- An SDK token needs **write** permission to create datasets and upload files. Get one at `{site}/my/myaccesstoken`.
-- Use a token issued by modelscope.ai; the app validates it before entering the dashboard.
+UI-only preferences use `localStorage` keys `msdu.theme` and `msdu.privacy`. On a version change all of the above local data is cleared, so you sign in again.
 
 ---
 
@@ -125,4 +217,3 @@ UI-only preferences (theme, privacy mode) use `localStorage` keys `msdu.theme` a
 **Developed by Navmansh sen.**
 
 ModelScope Dataset Uploader — publish datasets with confidence.
-- Dataset deletion is restricted to the ModelScope web console by the platform, so this app never attempts it.
