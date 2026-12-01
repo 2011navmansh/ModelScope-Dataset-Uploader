@@ -7,6 +7,7 @@ import type {
   SavedAccount,
   SavedDataset,
   Settings,
+  UpdateInfo,
   UploadCheckpoint,
   UploadPlan,
   UploadProgressPayload,

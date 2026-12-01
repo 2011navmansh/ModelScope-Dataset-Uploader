@@ -168,9 +168,9 @@ pub async fn check_for_update(app: AppHandle) -> Result<UpdateInfo, String> {
         save_installed(
             &app,
             &InstalledRelease {
-                version,
-                asset_name,
-                updated_at,
+                version: version.clone(),
+                asset_name: asset_name.clone(),
+                updated_at: updated_at.clone(),
                 size,
             },
         );

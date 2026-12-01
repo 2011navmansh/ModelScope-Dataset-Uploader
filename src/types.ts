@@ -91,6 +91,17 @@ export interface DatasetStats {
   totalBytes: number;
 }
 
+export interface UpdateInfo {
+  available: boolean;
+  version: string;
+  currentVersion: string;
+  assetName: string;
+  downloadUrl: string;
+  updatedAt: string;
+  size: number;
+  notes: string;
+}
+
 export interface UploadItem {
   id: string;
   filePath: string;
