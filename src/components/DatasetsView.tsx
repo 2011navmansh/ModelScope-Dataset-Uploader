@@ -2,6 +2,7 @@ import { useEffect, useMemo } from "react";
 import { Copy, Database, ExternalLink, Globe2, Plus, RefreshCw } from "lucide-react";
 
 import { useStore } from "../store";
+import { formatSize } from "../lib/format";
 import { Button, Card, IconButton } from "./ui";
 
 export function DatasetsView() {
@@ -77,7 +78,9 @@ export function DatasetsView() {
                       {dataset.Owner}/{dataset.Name}
                     </p>
                     <p className="mt-0.5 truncate font-mono text-[10px] text-faint">
-                      {dataset.License} · {dataset.FileCount} file{dataset.FileCount === 1 ? "" : "s"} · {new URL(dataset.Site).hostname.replace("www.", "")}
+                      {dataset.License} · {dataset.FileCount} file{dataset.FileCount === 1 ? "" : "s"} ·{" "}
+                      {formatSize(dataset.TotalBytes ?? 0)} ·{" "}
+                      {new URL(dataset.Site).hostname.replace("www.", "")}
                     </p>
                   </div>
                   <button
