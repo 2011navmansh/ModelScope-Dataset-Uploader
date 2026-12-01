@@ -192,23 +192,34 @@ pub async fn check_for_update(app: AppHandle) -> Result<UpdateInfo, String> {
         installed.installed_at.clone()
     };
 
-    let newer = version_tuple(&version) > version_tuple(&current);
-    let replaced = installed.version == version
-        && (installed.asset_name != asset_name
-            || installed.updated_at != updated_at
-            || installed.size != size);
-    // Newest signal: the GitHub asset was uploaded after this copy was installed.
+    // Compare against the release we actually installed, not the compiled
+    // version — a `v2` tag can still be built from a binary that reports 1.0.0.
+    let baseline = if installed.version.is_empty() {
+        current.clone()
+    } else {
+        installed.version.clone()
+    };
+    let signature_same = installed.version == version
+        && installed.asset_name == asset_name
+        && installed.updated_at == updated_at
+        && installed.size == size;
+    let newer = version_tuple(&version) > version_tuple(&baseline);
+    let replaced = installed.version == version && !signature_same;
     let newer_file = uploaded_after_install(&updated_at, &installed_at);
-    let available = newer || replaced || newer_file;
+    let available = if signature_same {
+        false
+    } else {
+        newer || replaced || newer_file
+    };
 
     if installed.version.is_empty() {
         save_installed(
             &app,
             &InstalledRelease {
-                version: version.clone(),
-                asset_name: asset_name.clone(),
-                updated_at: updated_at.clone(),
-                size,
+                version: current.clone(),
+                asset_name: String::new(),
+                updated_at: String::new(),
+                size: 0,
                 installed_at: installed_at.clone(),
             },
         );
@@ -309,7 +320,7 @@ pub async fn download_and_install_update(app: AppHandle, info: UpdateInfo) -> Re
             asset_name: info.asset_name.clone(),
             updated_at: info.updated_at.clone(),
             size: info.size,
-            installed_at: info.installed_at.clone(),
+            installed_at: chrono::Utc::now().to_rfc3339(),
         },
     );
 
