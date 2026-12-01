@@ -1,10 +1,11 @@
 import { motion } from "framer-motion";
-import { Activity, Database, HardDrive, Layers3 } from "lucide-react";
+import { Database, HardDrive, Layers3 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 
 import { useStore } from "../../store";
-import { formatSize, formatSpeed } from "../../lib/format";
+import { formatSize } from "../../lib/format";
 import { Card } from "../ui";
+import { TotalSpeedCard } from "./TotalSpeedCard";
 
 function Sparkline({ points, tone = "accent" }: { points: number[]; tone?: "accent" | "muted" }) {
   const max = Math.max(...points, 1);
@@ -48,7 +49,6 @@ export function StatsBar() {
   const active = uploads.filter((item) => item.status === "uploading");
   const queued = uploads.filter((item) => ["queued", "paused"].includes(item.status));
   const uploadedBytes = completed.reduce((total, entry) => total + entry.FileSizeBytes, 0);
-  const liveSpeed = active.reduce((total, item) => total + item.bytesPerSecond, 0);
 
   const metrics: Metric[] = [
     {
@@ -67,13 +67,6 @@ export function StatsBar() {
       tone: "muted",
     },
     {
-      label: "Live upload speed",
-      value: formatSpeed(liveSpeed),
-      note: active.length ? `${active.length} transfer${active.length > 1 ? "s" : ""} running` : "No active transfer",
-      icon: Activity,
-      points: [1, 3, 7, 4, 9, 6, active.length ? 10 : 2],
-    },
-    {
       label: "Active / queued",
       value: `${active.length} / ${queued.length}`,
       note: "In the upload queue",
@@ -83,34 +76,45 @@ export function StatsBar() {
     },
   ];
 
+  const renderMetric = (metric: Metric, index: number) => (
+    <motion.div
+      key={metric.label}
+      initial={{ opacity: 0, y: 8 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ delay: index * 0.04, duration: 0.28 }}
+    >
+      <Card className="group relative overflow-hidden px-4 py-3.5">
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <p className="truncate text-[11px] font-medium text-muted">{metric.label}</p>
+            <p className="mt-1.5 truncate font-mono text-[22px] font-semibold leading-none tabular text-ink">
+              {metric.value}
+            </p>
+          </div>
+          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-raised text-muted transition-colors group-hover:text-accent">
+            <metric.icon className="h-4 w-4" strokeWidth={1.8} />
+          </div>
+        </div>
+        <div className="mt-3 flex items-end justify-between gap-2">
+          <span className="truncate text-[10px] text-faint">{metric.note}</span>
+          <Sparkline points={metric.points} tone={metric.tone} />
+        </div>
+      </Card>
+    </motion.div>
+  );
+
   return (
     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-      {metrics.map((metric, index) => (
-        <motion.div
-          key={metric.label}
-          initial={{ opacity: 0, y: 8 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: index * 0.04, duration: 0.28 }}
-        >
-          <Card className="group relative overflow-hidden px-4 py-3.5">
-            <div className="flex items-start justify-between gap-3">
-              <div className="min-w-0">
-                <p className="truncate text-[11px] font-medium text-muted">{metric.label}</p>
-                <p className="mt-1.5 truncate font-mono text-[22px] font-semibold leading-none tabular text-ink">
-                  {metric.value}
-                </p>
-              </div>
-              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-raised text-muted transition-colors group-hover:text-accent">
-                <metric.icon className="h-4 w-4" strokeWidth={1.8} />
-              </div>
-            </div>
-            <div className="mt-3 flex items-end justify-between gap-2">
-              <span className="truncate text-[10px] text-faint">{metric.note}</span>
-              <Sparkline points={metric.points} tone={metric.tone} />
-            </div>
-          </Card>
-        </motion.div>
-      ))}
+      {metrics.slice(0, 2).map((metric, index) => renderMetric(metric, index))}
+      <motion.div
+        key="total-speed"
+        initial={{ opacity: 0, y: 8 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ delay: 0.08, duration: 0.28 }}
+      >
+        <TotalSpeedCard />
+      </motion.div>
+      {metrics.slice(2).map((metric, index) => renderMetric(metric, index + 2))}
     </div>
   );
 }

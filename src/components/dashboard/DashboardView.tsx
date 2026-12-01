@@ -10,7 +10,6 @@ import { DropZone } from "./DropZone";
 import { LiveTransferCard } from "./LiveTransferCard";
 import { NamespaceCard } from "./NamespaceCard";
 import { StatsBar } from "./StatsBar";
-import { TotalSpeedCard } from "./TotalSpeedCard";
 import { UploadsTable } from "./UploadsTable";
 
 export function DashboardView() {
@@ -53,10 +52,9 @@ export function DashboardView() {
       <div className="mt-3">
         <StatsBar />
       </div>
-      <div className="mt-3 grid gap-3 lg:grid-cols-[1.35fr_1.15fr_1fr]">
+      <div className="mt-3 grid gap-3 lg:grid-cols-[1.55fr_1fr]">
         <DropZone />
         <LiveTransferCard />
-        <TotalSpeedCard />
       </div>
       <div className="mt-3">
         <UploadsTable />

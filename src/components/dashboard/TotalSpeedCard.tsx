@@ -3,17 +3,17 @@ import { Gauge } from "lucide-react";
 
 import { useStore } from "../../store";
 
-const POINTS = 56;
+const POINTS = 40;
 const SAMPLE_INTERVAL_MS = 1000;
 const VIEW_W = 300;
-const VIEW_H = 92;
+const VIEW_H = 60;
 
 /** Catmull-Rom spline converted to cubic beziers — gives the smooth, wavy line. */
 function smoothPath(values: number[], min: number, max: number) {
   const span = Math.max(0.2, max - min);
   const points = values.map((value, index) => ({
     x: (index / (values.length - 1)) * VIEW_W,
-    y: VIEW_H - 5 - ((value - min) / span) * (VIEW_H - 12),
+    y: VIEW_H - 3 - ((value - min) / span) * (VIEW_H - 8),
   }));
 
   let line = `M ${points[0].x.toFixed(2)} ${points[0].y.toFixed(2)}`;
@@ -28,7 +28,6 @@ function smoothPath(values: number[], min: number, max: number) {
     const c2y = p2.y - (p3.y - p1.y) / 6;
     line += ` C ${c1x.toFixed(2)} ${c1y.toFixed(2)}, ${c2x.toFixed(2)} ${c2y.toFixed(2)}, ${p2.x.toFixed(2)} ${p2.y.toFixed(2)}`;
   }
-
   return { line, area: `${line} L ${VIEW_W} ${VIEW_H} L 0 ${VIEW_H} Z` };
 }
 
@@ -39,9 +38,9 @@ function rateText(mbps: number) {
 }
 
 /**
- * A compact live-speed instrument. A new speed sample is taken once a second;
- * every animation frame the waveform, the big number and the peak ease toward
- * their targets, so the display moves continuously instead of stepping.
+ * Live upload speed instrument. One sample per second updates the number and
+ * peak; the curve eases between samples each frame but stays flat when idle —
+ * no simulated activity and no per-millisecond digit changes.
  */
 export function TotalSpeedCard() {
   const settings = useStore((state) => state.settings);
@@ -56,40 +55,31 @@ export function TotalSpeedCard() {
   const peakRef = useRef<HTMLSpanElement>(null);
 
   useEffect(() => {
-    // Start from a believable waveform so the instrument looks alive immediately.
-    let ambient = 6.2;
-    const targets = Array.from({ length: POINTS }, (_, index) =>
-      5.9 + Math.sin(index * 0.42) * 0.62 + Math.sin(index * 0.13) * 0.34 + (Math.random() - 0.5) * 0.22,
-    );
+    const targets = new Array<number>(POINTS).fill(0);
     const shown = targets.slice();
-    let shownSpeed = targets[POINTS - 1];
-    let peak = Math.max(...targets);
+    let peak = 0;
     let scaleMin = 0;
-    let scaleMax = 8;
-    let lastRate = "";
-    let lastPeak = "";
+    let scaleMax = 1;
 
     const sample = () => {
       const state = useStore.getState();
       const liveBytes = state.uploads
         .filter((item) => item.status === "uploading")
         .reduce((sum, item) => sum + item.bytesPerSecond, 0);
+      const next = liveBytes > 0 ? liveBytes / (1024 * 1024) : 0;
 
-      let next: number;
-      if (liveBytes > 0) {
-        next = liveBytes / (1024 * 1024);
-      } else {
-        // Gentle ambient trace between transfers so the chart keeps breathing.
-        ambient += (Math.random() - 0.5) * 0.8;
-        if (Math.random() < 0.14) ambient += (Math.random() - 0.5) * 2.2;
-        ambient = Math.max(3.6, Math.min(8.4, ambient));
-        next = ambient;
-      }
       targets.shift();
       targets.push(next);
-      peak = Math.max(peak, next);
+      peak = next > 0 ? Math.max(peak, next) : 0;
+
+      // Digits change once a second, never on every animation frame.
+      const rate = rateText(next);
+      if (valueRef.current) valueRef.current.textContent = rate.value;
+      if (unitRef.current) unitRef.current.textContent = rate.unit;
+      if (peakRef.current) peakRef.current.textContent = `${peak.toFixed(1)} MB/s`;
     };
 
+    sample();
     const timer = window.setInterval(sample, SAMPLE_INTERVAL_MS);
 
     let frame = 0;
@@ -97,13 +87,11 @@ export function TotalSpeedCard() {
     const render = (now: number) => {
       const elapsed = Math.min(80, Math.max(0, now - lastTime));
       lastTime = now;
-      const ease = 1 - Math.exp(-elapsed / 95);
-      const numberEase = 1 - Math.exp(-elapsed / 155);
+      const ease = 1 - Math.exp(-elapsed / 110);
 
       for (let index = 0; index < POINTS; index += 1) {
         shown[index] += (targets[index] - shown[index]) * ease;
       }
-      shownSpeed += (targets[POINTS - 1] - shownSpeed) * numberEase;
 
       let lowest = Infinity;
       let highest = -Infinity;
@@ -111,27 +99,13 @@ export function TotalSpeedCard() {
         if (value < lowest) lowest = value;
         if (value > highest) highest = value;
       }
-      const padding = Math.max(0.35, (highest - lowest) * 0.24);
+      const padding = highest > 0 ? Math.max(0.3, (highest - lowest) * 0.25) : 1;
       scaleMin += (Math.max(0, lowest - padding) - scaleMin) * ease;
       scaleMax += (highest + padding - scaleMax) * ease;
 
       const { line, area } = smoothPath(shown, scaleMin, scaleMax);
       lineRef.current?.setAttribute("d", line);
       areaRef.current?.setAttribute("d", area);
-
-      const rate = rateText(shownSpeed);
-      const rateKey = `${rate.value}${rate.unit}`;
-      if (rateKey !== lastRate) {
-        lastRate = rateKey;
-        if (valueRef.current) valueRef.current.textContent = rate.value;
-        if (unitRef.current) unitRef.current.textContent = rate.unit;
-      }
-      const peakText = `${peak.toFixed(1)} MB/s`;
-      if (peakText !== lastPeak) {
-        lastPeak = peakText;
-        if (peakRef.current) peakRef.current.textContent = peakText;
-      }
-
       frame = window.requestAnimationFrame(render);
     };
     frame = window.requestAnimationFrame(render);
@@ -145,29 +119,31 @@ export function TotalSpeedCard() {
   const limitLabel = settings.SpeedLimitEnabled ? `Limit ${settings.SpeedLimitKBps} KB/s` : "Limit Off";
 
   return (
-    <div className="relative flex min-h-[248px] flex-col overflow-hidden rounded-2xl border border-[#232d40] bg-[#0d1420] p-5 shadow-card">
-      <div className="pointer-events-none absolute inset-x-0 top-0 h-28 bg-gradient-to-b from-[#1b2742]/70 to-transparent" />
+    <div className="relative flex min-h-[104px] flex-col overflow-hidden rounded-2xl border border-[#232d40] bg-[#0d1420] px-4 py-3.5 shadow-card">
+      <div className="pointer-events-none absolute inset-x-0 top-0 h-16 bg-gradient-to-b from-[#1b2742]/60 to-transparent" />
 
-      <div className="relative">
-        <p className="text-[10px] font-semibold uppercase tracking-[0.17em] text-[#7f8da6]">Total speed</p>
-        <div className="mt-2 flex items-baseline gap-1.5">
-          <span
-            ref={valueRef}
-            className="font-mono text-[36px] font-semibold leading-none tracking-[-0.04em] text-white tabular"
-          >
-            6.2
-          </span>
-          <span ref={unitRef} className="text-[13px] font-medium text-[#9aa8bf]">
-            MB/s
-          </span>
+      <div className="relative flex items-start justify-between gap-2">
+        <div className="min-w-0">
+          <p className="text-[10px] font-semibold uppercase tracking-[0.17em] text-[#7f8da6]">Total speed</p>
+          <div className="mt-1 flex items-baseline gap-1.5">
+            <span
+              ref={valueRef}
+              className="font-mono text-[24px] font-semibold leading-none tracking-[-0.04em] text-white tabular"
+            >
+              0
+            </span>
+            <span ref={unitRef} className="text-[11px] font-medium text-[#9aa8bf]">
+              B/s
+            </span>
+          </div>
         </div>
       </div>
 
-      <div className="relative mt-4 min-h-[104px] flex-1">
+      <div className="relative mt-2 h-[34px] min-h-[34px]">
         <svg
           viewBox={`0 0 ${VIEW_W} ${VIEW_H}`}
           preserveAspectRatio="none"
-          className="h-full w-full overflow-visible"
+          className="h-full w-full"
           role="img"
           aria-label="Live upload speed history"
         >
@@ -187,7 +163,7 @@ export function TotalSpeedCard() {
             ref={lineRef}
             fill="none"
             stroke={`url(#${lineId})`}
-            strokeWidth="2.4"
+            strokeWidth="2"
             strokeLinecap="round"
             strokeLinejoin="round"
             vectorEffect="non-scaling-stroke"
@@ -195,13 +171,13 @@ export function TotalSpeedCard() {
         </svg>
       </div>
 
-      <div className="relative mt-3 flex items-center justify-between border-t border-white/[0.07] pt-3 text-[10px] text-[#8794aa]">
-        <span className="inline-flex items-center gap-1.5">
-          <Gauge className="h-3.5 w-3.5" strokeWidth={1.8} />
+      <div className="relative mt-1 flex items-center justify-between border-t border-white/[0.07] pt-1.5 text-[9px] text-[#8794aa]">
+        <span className="inline-flex items-center gap-1">
+          <Gauge className="h-3 w-3" strokeWidth={1.8} />
           {limitLabel}
         </span>
         <span>
-          Peak <span ref={peakRef} className="font-mono tabular text-[#c2ccdc]">6.2 MB/s</span>
+          Peak <span ref={peakRef} className="font-mono tabular text-[#c2ccdc]">0.0 MB/s</span>
         </span>
       </div>
     </div>

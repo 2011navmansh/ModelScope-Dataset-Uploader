@@ -46,7 +46,7 @@ fn api_client(token: &str) -> Result<Client, String> {
     let mut headers = header::HeaderMap::new();
     headers.insert(
         header::USER_AGENT,
-        header::HeaderValue::from_static("ModelScopeDatasetUploader/1.0"),
+        header::HeaderValue::from_static("modelscope/1.34.0; ModelScopeDatasetUploader/1.0"),
     );
     headers.insert(
         header::ACCEPT,
@@ -71,7 +71,7 @@ fn api_client(token: &str) -> Result<Client, String> {
 }
 
 fn message_from(body: &Value) -> String {
-    for key in ["message", "Message", "error_description", "error", "msg"] {
+    for key in ["message", "Message", "error_description", "error", "msg", "code", "Code"] {
         if let Some(value) = body.get(key).and_then(|v| v.as_str()) {
             if !value.is_empty() {
                 return value.to_string();
@@ -369,13 +369,68 @@ fn ticket_from_object(object: &Value) -> Result<Option<UploadTicket>, String> {
     Ok(Some(UploadTicket { href, headers }))
 }
 
+/// A client with no default Authorization/Cookie headers — the legacy LFS
+/// endpoint is sensitive to duplicated Accept/Content-Type values, so headers
+/// are applied explicitly for every auth attempt.
+fn lfs_client() -> Result<Client, String> {
+    let mut headers = header::HeaderMap::new();
+    let request_id = format!(
+        "{:x}",
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_nanos()
+    );
+    if let Ok(value) = header::HeaderValue::from_str(&request_id) {
+        headers.insert("X-Modelscope-Request-Id", value);
+    }
+    Client::builder()
+        .user_agent("modelscope/1.34.0; ModelScopeDatasetUploader/1.0")
+        .default_headers(headers)
+        .timeout(Duration::from_secs(3600))
+        .build()
+        .map_err(|e| e.to_string())
+}
+
+/// Mirrors the official SDK's `/api/v1/login`: exchanges the SDK token for a
+/// server-issued `m_session_id` cookie. Some deployments reject the raw token
+/// as a cookie on the LFS batch endpoint.
+async fn login_session_cookie(token: &str, base: &str) -> Option<String> {
+    let client = lfs_client().ok()?;
+    let response = client
+        .post(format!("{}/api/v1/login", base))
+        .json(&json!({ "AccessToken": token }))
+        .send()
+        .await
+        .ok()?;
+    if !response.status().is_success() {
+        return None;
+    }
+    response
+        .headers()
+        .get_all(header::SET_COOKIE)
+        .iter()
+        .filter_map(|value| value.to_str().ok())
+        .filter_map(|value| {
+            let pair = value.split(';').next()?.trim();
+            let (name, cookie) = pair.split_once('=')?;
+            if name.trim() == "m_session_id" {
+                Some(cookie.trim().to_string())
+            } else {
+                None
+            }
+        })
+        .next()
+}
+
 async fn validate_blob(
-    client: &Client,
+    token: &str,
     base: &str,
     owner: &str,
     dataset: &str,
     sha: &str,
     size: u64,
+    session: &Option<String>,
 ) -> Result<Option<UploadTicket>, String> {
     // Different ModelScope API generations serve this at different paths.
     let candidates = [
@@ -390,55 +445,91 @@ async fn validate_blob(
         format!("{}/datasets/{}/{}.git/info/lfs/objects/batch", base, owner, dataset),
     ];
 
+    // Exactly one Content-Type and one Accept header, like the official SDK.
+    let payload = serde_json::to_string(&json!({
+        "operation": "upload",
+        "objects": [{ "oid": sha, "size": size }]
+    }))
+    .map_err(|e| e.to_string())?;
+    let token_cookie = format!("m_session_id={}", token);
+    let mut modes: Vec<(bool, Option<String>)> = vec![
+        (true, Some(token_cookie.clone())),
+        (false, Some(token_cookie.clone())),
+        (true, None),
+    ];
+    if let Some(cookie) = session {
+        modes.push((false, Some(format!("m_session_id={}", cookie))));
+    }
+
     let mut last_error = "Blob validation returned no objects".to_string();
     for url in candidates {
-        let response = client
-            .post(&url)
-            .header("Accept", "application/vnd.git-lfs+json")
-            .header("Content-Type", "application/vnd.git-lfs+json")
-            .json(&json!({
-                "operation": "upload",
-                "transfers": ["basic"],
-                "hash_algo": "sha256",
-                "objects": [{ "oid": sha, "size": size }]
-            }))
-            .send()
-            .await;
+        for (bearer, cookie) in &modes {
+            let client = match lfs_client() {
+                Ok(client) => client,
+                Err(error) => {
+                    last_error = error;
+                    continue;
+                }
+            };
+            let mut request = client
+                .post(&url)
+                .header("Accept", "application/vnd.git-lfs+json")
+                .header("Content-Type", "application/vnd.git-lfs+json")
+                .body(payload.clone());
+            if *bearer {
+                request = request.header(header::AUTHORIZATION, format!("Bearer {}", token));
+            }
+            if let Some(value) = cookie {
+                request = request.header(header::COOKIE, value);
+            }
 
-        let response = match response {
-            Ok(response) => response,
-            Err(error) => {
-                last_error = format!("Blob validation failed: {}", error);
+            let response = match request.send().await {
+                Ok(response) => response,
+                Err(error) => {
+                    last_error = format!("Blob validation failed: {}", error);
+                    continue;
+                }
+            };
+            let status = response.status();
+            let text = response.text().await.unwrap_or_default();
+            if !status.is_success() {
+                let message = serde_json::from_str::<Value>(&text)
+                    .ok()
+                    .map(|value| message_from(&value))
+                    .filter(|value| !value.is_empty())
+                    .unwrap_or(text);
+                last_error = format!(
+                    "Blob validation failed ({}): {}",
+                    status,
+                    message.chars().take(300).collect::<String>()
+                );
                 continue;
             }
-        };
-        let status = response.status();
-        let text = response.text().await.unwrap_or_default();
-        if !status.is_success() {
-            let message = serde_json::from_str::<Value>(&text)
-                .ok()
-                .map(|value| message_from(&value))
-                .filter(|value| !value.is_empty())
-                .unwrap_or(text);
-            last_error = format!(
-                "Blob validation failed ({}): {}",
-                status,
-                message.chars().take(300).collect::<String>()
-            );
-            continue;
-        }
-        let body = match serde_json::from_str::<Value>(&text) {
-            Ok(body) => body,
-            Err(error) => {
-                last_error = format!("Blob validation returned invalid JSON: {}", error);
+            let body = match serde_json::from_str::<Value>(&text) {
+                Ok(body) => body,
+                Err(error) => {
+                    last_error = format!("Blob validation returned invalid JSON: {}", error);
+                    continue;
+                }
+            };
+            if body.get("success") == Some(&Value::Bool(false))
+                || body.get("Success") == Some(&Value::Bool(false))
+            {
+                last_error = format!(
+                    "Blob validation failed: {}",
+                    message_from(&body).chars().take(300).collect::<String>()
+                );
                 continue;
             }
-        };
-        if let Some(object) = lfs_object(&body) {
-            return ticket_from_object(object);
+            if let Some(object) = lfs_object(&body) {
+                return ticket_from_object(object);
+            }
         }
     }
-    Err(last_error)
+    Err(format!(
+        "{} (tried token cookie, Bearer token and session cookie — check that the SDK token has write access)",
+        last_error
+    ))
 }
 
 fn is_transient(message: &str) -> bool {
@@ -454,16 +545,17 @@ fn is_transient(message: &str) -> bool {
 }
 
 async fn validate_blob_with_retry(
-    client: &Client,
+    token: &str,
     base: &str,
     owner: &str,
     dataset: &str,
     sha: &str,
     size: u64,
+    session: &Option<String>,
 ) -> Result<Option<UploadTicket>, String> {
     let mut last = String::new();
     for attempt in 0..3 {
-        match validate_blob(client, base, owner, dataset, sha, size).await {
+        match validate_blob(token, base, owner, dataset, sha, size, session).await {
             Ok(ticket) => return Ok(ticket),
             Err(error) => {
                 last = error;
@@ -859,6 +951,7 @@ pub async fn upload_file(
 ) -> Result<u64, String> {
     let base = normalize_site(site)?;
     let client = api_client(token)?;
+    let session = login_session_cookie(token, &base).await;
     let total = tokio::fs::metadata(file_path)
         .await
         .map_err(|e| format!("Could not read {}: {}", file_name, e))?
@@ -886,7 +979,7 @@ pub async fn upload_file(
     };
 
     let operation: Value = if lfs {
-        match validate_blob_with_retry(&client, &base, owner, dataset, &sha, total).await {
+        match validate_blob_with_retry(token, &base, owner, dataset, &sha, total, &session).await {
             Ok(Some(ticket)) => {
                 upload_blob_with_retry(
                     &client, &ticket, token, file_path, total, 0, total, upload_id, &channel, speed_limit, cancel,
@@ -951,6 +1044,7 @@ pub async fn upload_batch(
 ) -> Result<u64, String> {
     let base = normalize_site(site)?;
     let client = api_client(token)?;
+    let session = login_session_cookie(token, &base).await;
     let id = upload_id.to_string();
 
     let indices = plan
@@ -989,7 +1083,7 @@ pub async fn upload_batch(
         let sha = compute_sha256(&file.path).await?;
         let lfs = uses_lfs(&file.name, file.size);
         let operation = if lfs {
-            match validate_blob_with_retry(&client, &base, owner, dataset, &sha, file.size).await {
+            match validate_blob_with_retry(token, &base, owner, dataset, &sha, file.size, &session).await {
                 Ok(Some(ticket)) => {
                     upload_blob_with_retry(
                         &client,

@@ -153,6 +153,34 @@ pub async fn upload_batch(
         None => Vec::new(),
     };
 
+    // Persist the plan before streaming so an interrupted first batch can
+    // still be resumed after an app restart.
+    if existing.is_none() {
+        persistence::upsert_checkpoint(
+            &app,
+            UploadCheckpoint {
+                key: key.clone(),
+                owner: owner.clone(),
+                dataset: dataset_name.clone(),
+                site: site.clone(),
+                total_files: plan.total_files,
+                batch_size: plan.batch_size,
+                batches: plan
+                    .batches
+                    .iter()
+                    .map(|indices| {
+                        indices
+                            .iter()
+                            .filter_map(|index| files.get(*index).cloned())
+                            .collect()
+                    })
+                    .collect(),
+                committed_batches: Vec::new(),
+                updated_at: chrono::Utc::now().to_rfc3339(),
+            },
+        );
+    }
+
     let result = modelscope::upload_batch(
         &upload_id,
         &token,
@@ -172,31 +200,6 @@ pub async fn upload_batch(
     .map_err(clean);
 
     if result.is_ok() {
-        if existing.is_none() {
-            persistence::upsert_checkpoint(
-                &app,
-                UploadCheckpoint {
-                    key: key.clone(),
-                    owner: owner.clone(),
-                    dataset: dataset_name.clone(),
-                    site: site.clone(),
-                    total_files: plan.total_files,
-                    batch_size: plan.batch_size,
-                    batches: plan
-                        .batches
-                        .iter()
-                        .map(|indices| {
-                            indices
-                                .iter()
-                                .filter_map(|index| files.get(*index).cloned())
-                                .collect()
-                        })
-                        .collect(),
-                    committed_batches: Vec::new(),
-                    updated_at: chrono::Utc::now().to_rfc3339(),
-                },
-            );
-        }
         persistence::mark_batch_committed(&app, &key, batch_index);
     }
 
