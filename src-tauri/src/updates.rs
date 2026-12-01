@@ -80,6 +80,29 @@ fn version_tuple(value: &str) -> (u64, u64, u64) {
     )
 }
 
+/// The app's own install date, taken from the executable's creation time.
+fn app_installed_at() -> String {
+    std::env::current_exe()
+        .ok()
+        .and_then(|path| fs::metadata(path).ok())
+        .and_then(|meta| meta.created().ok())
+        .and_then(|time| {
+            let date: DateTime<Utc> = time.into();
+            Some(date.to_rfc3339())
+        })
+        .unwrap_or_else(|| Utc::now().to_rfc3339())
+}
+
+/// True when a GitHub asset was uploaded after this copy was installed.
+fn uploaded_after_install(released_at: &str, installed_at: &str) -> bool {
+    let released = released_at.parse::<DateTime<Utc>>().ok();
+    let installed = installed_at.parse::<DateTime<Utc>>().ok();
+    match (released, installed) {
+        (Some(released), Some(installed)) => released > installed,
+        _ => false,
+    }
+}
+
 fn pick_asset(assets: &[Value]) -> Option<(String, String, String, u64)> {
     let executables: Vec<&Value> = assets
         .iter()
