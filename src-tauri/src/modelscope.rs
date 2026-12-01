@@ -1,8 +1,9 @@
 use std::{
+    collections::HashMap,
     path::Path,
     sync::{
         atomic::{AtomicBool, AtomicI64, Ordering},
-        Arc,
+        Arc, Mutex, OnceLock,
     },
     time::{Duration, Instant},
 };
@@ -17,8 +18,11 @@ use tauri::ipc::Channel;
 use tokio::io::AsyncReadExt;
 
 use crate::models::{
-    AuthSession, BatchFile, DatasetLookup, DatasetStats, SavedDataset, UploadPlan, UploadProgress,
+    AuthSession, BatchFile, DatasetLookup, DatasetStats, HashEntry, SavedDataset, UploadPlan,
+    UploadProgress,
 };
+
+type HashCache = Arc<Mutex<HashMap<String, HashEntry>>>;
 
 const CHUNK_SIZE: usize = 64 * 1024;
 const PROGRESS_INTERVAL: f64 = 0.05;

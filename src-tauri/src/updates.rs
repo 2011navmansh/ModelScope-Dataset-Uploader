@@ -252,7 +252,7 @@ pub fn reset_data_on_version_change(app: &AppHandle) {
         "datasets.json",
         "checkpoints.json",
         "hashes.json",
-    ] }
+    ] {
         let _ = fs::remove_file(dir.join(name));
     }
     let _ = fs::write(&marker, current);
@@ -298,7 +298,7 @@ pub async fn download_and_install_update(app: AppHandle, info: UpdateInfo) -> Re
         "datasets.json",
         "checkpoints.json",
         "hashes.json",
-    ] }
+    ] {
         let _ = fs::remove_file(data_dir(&app).join(name));
     }
 
