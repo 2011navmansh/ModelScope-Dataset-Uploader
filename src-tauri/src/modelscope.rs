@@ -147,7 +147,7 @@ fn emit(
 }
 
 fn short_error(message: &str) -> String {
-    message.chars().take(220).collect()
+    message.chars().take(800).collect()
 }
 
 // ---------------------------------------------------------------------------
@@ -1124,7 +1124,7 @@ pub async fn upload_batch(
         let sha = compute_sha256(&file.path).await?;
         let lfs = uses_lfs(&file.name, file.size);
         let operation = if lfs {
-            match validate_blob_with_retry(token, &base, owner, dataset, &sha, file.size, &session).await {
+            match validate_blob_with_retry(token, &base, owner, dataset, &sha, file.size, &session, &git_token).await {
                 Ok(Some(ticket)) => {
                     upload_blob_with_retry(
                         &client,
