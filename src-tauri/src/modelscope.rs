@@ -566,8 +566,9 @@ async fn validate_blob(
         }
     }
     Err(format!(
-        "{} (tried token cookie, Bearer token and session cookie — check that the SDK token has write access)",
-        last_error
+        "{} | attempts: {} | use a Write-permission SDK token with upload access",
+        last_error,
+        attempts.join(" ; ")
     ))
 }
 
@@ -591,10 +592,11 @@ async fn validate_blob_with_retry(
     sha: &str,
     size: u64,
     session: &Option<String>,
+    git_token: &Option<String>,
 ) -> Result<Option<UploadTicket>, String> {
     let mut last = String::new();
     for attempt in 0..3 {
-        match validate_blob(token, base, owner, dataset, sha, size, session).await {
+        match validate_blob(token, base, owner, dataset, sha, size, session, git_token).await {
             Ok(ticket) => return Ok(ticket),
             Err(error) => {
                 last = error;
