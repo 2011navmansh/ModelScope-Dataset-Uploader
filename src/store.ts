@@ -256,13 +256,20 @@ export const useStore = create<AppState>((set, get) => ({
     initialized = true;
 
     try {
-      const [settings, accounts, history, datasets, checkpoints] = await Promise.all([
+      const [settings, accounts, history, datasets, checkpoints, appVersion] = await Promise.all([
         api.getSettings(),
         api.getAccounts(),
         api.getHistory(),
         api.getDatasets(),
         api.getCheckpoints(),
+        api.appVersion(),
       ]);
+      // A version change is a fresh install: drop UI preferences too.
+      if (localStorage.getItem("msdu.version") !== appVersion) {
+        localStorage.removeItem("msdu.theme");
+        localStorage.removeItem("msdu.privacy");
+        localStorage.setItem("msdu.version", appVersion);
+      }
       const storedTheme = localStorage.getItem("msdu.theme") as "dark" | "light" | null;
       const normalizedDatasets = datasets.map((dataset) => {
         const clean = dataset.Url.replace(/\/$/, "");
@@ -278,6 +285,7 @@ export const useStore = create<AppState>((set, get) => ({
         datasets: normalizedDatasets,
         checkpoints,
         theme: storedTheme === "light" ? "light" : "dark",
+        privacyMode: localStorage.getItem("msdu.privacy") !== "off",
       });
 
       const last = accounts[0];

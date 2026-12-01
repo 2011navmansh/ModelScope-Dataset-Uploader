@@ -288,6 +288,18 @@ pub async fn download_and_install_update(app: AppHandle, info: UpdateInfo) -> Re
     let installer = folder.join(&info.asset_name);
     fs::write(&installer, &bytes).map_err(|e| e.to_string())?;
 
+    // Wipe local auth/data before the new version is launched. Keep the
+    // updater state so it does not immediately offer this release again.
+    for name in [
+        "accounts.json",
+        "settings.json",
+        "uploads.json",
+        "datasets.json",
+        "checkpoints.json",
+    ] {
+        let _ = fs::remove_file(data_dir(&app).join(name));
+    }
+
     save_installed(
         &app,
         &InstalledRelease {
