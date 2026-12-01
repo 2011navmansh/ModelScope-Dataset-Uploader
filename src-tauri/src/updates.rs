@@ -233,6 +233,30 @@ pub fn app_version() -> String {
     env!("CARGO_PKG_VERSION").to_string()
 }
 
+/// Every version change starts clean: saved tokens, settings, transfer
+/// history, datasets and batch checkpoints are removed before the new build
+/// is used. The updater's own state is kept so it does not re-offer the same
+/// release.
+pub fn reset_data_on_version_change(app: &AppHandle) {
+    let dir = data_dir(app);
+    let marker = dir.join("app_version.txt");
+    let current = env!("CARGO_PKG_VERSION");
+    let previous = fs::read_to_string(&marker).ok();
+    if previous.as_deref() == Some(current) {
+        return;
+    }
+    for name in [
+        "accounts.json",
+        "settings.json",
+        "uploads.json",
+        "datasets.json",
+        "checkpoints.json",
+    ] {
+        let _ = fs::remove_file(dir.join(name));
+    }
+    let _ = fs::write(&marker, current);
+}
+
 fn powershell_quote(value: &str) -> String {
     value.replace('\'', "''")
 }

@@ -52,6 +52,7 @@ pub fn run() {
             record_dataset
         ])
         .setup(|app| {
+            updates::reset_data_on_version_change(app.handle());
             if let Some(window) = app.get_webview_window("main") {
                 let _ = window.show();
             }
