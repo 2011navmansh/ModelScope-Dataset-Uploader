@@ -396,34 +396,51 @@ fn lfs_client() -> Result<Client, String> {
 }
 
 /// Mirrors the official SDK's `/api/v1/login`: exchanges the SDK token for a
-/// server-issued `m_session_id` cookie. Some deployments reject the raw token
-/// as a cookie on the LFS batch endpoint.
-async fn login_session_cookie(token: &str, base: &str) -> Option<String> {
-    let client = lfs_client().ok()?;
-    let response = client
+/// server-issued session cookie and a git access token. Large-file endpoints
+/// may require either of them instead of the raw SDK token.
+async fn login_session(token: &str, base: &str) -> (Option<String>, Option<String>) {
+    let client = match lfs_client() {
+        Ok(client) => client,
+        Err(_) => return (None, None),
+    };
+    let response = match client
         .post(format!("{}/api/v1/login", base))
         .json(&json!({ "AccessToken": token }))
         .send()
         .await
-        .ok()?;
+    {
+        Ok(response) => response,
+        Err(_) => return (None, None),
+    };
     if !response.status().is_success() {
-        return None;
+        return (None, None);
     }
-    response
+    let cookie = response
         .headers()
         .get_all(header::SET_COOKIE)
         .iter()
         .filter_map(|value| value.to_str().ok())
         .filter_map(|value| {
             let pair = value.split(';').next()?.trim();
-            let (name, cookie) = pair.split_once('=')?;
+            let (name, value) = pair.split_once('=')?;
             if name.trim() == "m_session_id" {
-                Some(cookie.trim().to_string())
+                Some(value.trim().to_string())
             } else {
                 None
             }
         })
-        .next()
+        .next();
+    let body = response.text().await.unwrap_or_default();
+    let git_token = serde_json::from_str::<Value>(&body)
+        .ok()
+        .and_then(|body| {
+            body.get("Data")
+                .or_else(|| body.get("data"))
+                .and_then(|data| data.get("AccessToken").or_else(|| data.get("access_token")))
+                .and_then(|value| value.as_str())
+                .map(str::to_string)
+        });
+    (cookie, git_token)
 }
 
 async fn validate_blob(
@@ -434,6 +451,7 @@ async fn validate_blob(
     sha: &str,
     size: u64,
     session: &Option<String>,
+    git_token: &Option<String>,
 ) -> Result<Option<UploadTicket>, String> {
     // Different ModelScope API generations serve this at different paths.
     let candidates = [
@@ -455,16 +473,24 @@ async fn validate_blob(
     }))
     .map_err(|e| e.to_string())?;
     let token_cookie = format!("m_session_id={}", token);
-    let mut modes: Vec<(bool, Option<String>)> = vec![
-        (true, Some(token_cookie.clone())),
-        (false, Some(token_cookie.clone())),
-        (true, None),
+    // (bearer token, cookie header) combinations used by the various API generations.
+    let mut modes: Vec<(Option<String>, Option<String>)> = vec![
+        (Some(token.to_string()), Some(token_cookie.clone())),
+        (None, Some(token_cookie.clone())),
+        (Some(token.to_string()), None),
+        (None, Some(format!("m_session_id={}; modelscope_session={}", token, token))),
     ];
+    if let Some(git) = git_token {
+        modes.push((Some(git.clone()), Some(format!("m_session_id={}", git))));
+        modes.push((Some(git.clone()), None));
+    }
     if let Some(cookie) = session {
-        modes.push((false, Some(format!("m_session_id={}", cookie))));
+        modes.push((None, Some(format!("m_session_id={}", cookie))));
+        modes.push((Some(token.to_string()), Some(format!("m_session_id={}", cookie))));
     }
 
     let mut last_error = "Blob validation returned no objects".to_string();
+    let mut attempts: Vec<String> = Vec::new();
     for url in candidates {
         for (bearer, cookie) in &modes {
             let client = match lfs_client() {
@@ -479,8 +505,8 @@ async fn validate_blob(
                 .header("Accept", "application/vnd.git-lfs+json")
                 .header("Content-Type", "application/vnd.git-lfs+json")
                 .body(payload.clone());
-            if *bearer {
-                request = request.header(header::AUTHORIZATION, format!("Bearer {}", token));
+            if let Some(value) = bearer {
+                request = request.header(header::AUTHORIZATION, format!("Bearer {}", value));
             }
             if let Some(value) = cookie {
                 request = request.header(header::COOKIE, value);
