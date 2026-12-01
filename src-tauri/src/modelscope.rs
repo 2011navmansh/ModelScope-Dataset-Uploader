@@ -571,6 +571,7 @@ async fn validate_blob(
 ) -> Result<Option<UploadTicket>, String> {
     // Different ModelScope API generations serve this at different paths.
     let mut candidates = vec![
+        format!("{}/datasets/{}/{}.git/info/lfs/objects/batch", base, owner, dataset),
         format!(
             "{}/api/v1/repos/datasets/{}/{}/info/lfs/objects/batch",
             base, owner, dataset
@@ -579,7 +580,6 @@ async fn validate_blob(
             "{}/api/v1/datasets/{}/{}/info/lfs/objects/batch",
             base, owner, dataset
         ),
-        format!("{}/datasets/{}/{}.git/info/lfs/objects/batch", base, owner, dataset),
     ];
 
     // Exactly one Content-Type and one Accept header, like the official SDK.
@@ -621,8 +621,8 @@ async fn validate_blob(
             let url = candidates.remove(position);
             candidates.insert(0, url);
         }
-        modes.sort_by_key(|(bearer, cookie)| {
-            if bearer == &preferred.bearer && cookie == &preferred.cookie {
+        modes.sort_by_key(|(authorization, cookie)| {
+            if authorization == &preferred.authorization && cookie == &preferred.cookie {
                 0
             } else {
                 1
