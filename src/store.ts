@@ -20,6 +20,7 @@ import {
   type SetupFile,
   type SuccessState,
   type Toast,
+  type UpdateInfo,
   type UploadCheckpoint,
   type UploadFilter,
   type UploadItem,
@@ -153,6 +154,11 @@ interface AppState {
   setupFiles: SetupFile[] | null;
   uploadPlan: UploadPlan | null;
   checkpoints: UploadCheckpoint[];
+  update: UpdateInfo | null;
+  updateDismissed: boolean;
+  checkingUpdate: boolean;
+  updating: boolean;
+  updateError: string;
   setupName: string;
   setupLicense: string;
   creatingDataset: boolean;
@@ -182,6 +188,9 @@ interface AppState {
   resumeCheckpoint: (key: string) => void;
   forgetCheckpoint: (key: string) => Promise<void>;
   refreshDatasetCounts: () => Promise<void>;
+  checkForUpdate: () => Promise<void>;
+  installUpdate: () => Promise<void>;
+  dismissUpdate: () => void;
 
   enqueue: (id: string) => void;
   processQueue: () => void;
@@ -223,6 +232,11 @@ export const useStore = create<AppState>((set, get) => ({
   setupFiles: null,
   uploadPlan: null,
   checkpoints: [],
+  update: null,
+  updateDismissed: false,
+  checkingUpdate: false,
+  updating: false,
+  updateError: "",
   setupName: randomDatasetName(),
   setupLicense: randomLicense(),
   creatingDataset: false,
@@ -302,6 +316,9 @@ export const useStore = create<AppState>((set, get) => ({
         }
       });
     }
+
+    // Check GitHub once on launch; the banner appears only for a new release.
+    void get().checkForUpdate();
   },
 
   setView: (view) => set({ view }),
@@ -603,6 +620,31 @@ export const useStore = create<AppState>((set, get) => ({
     }
     set({ datasets: next });
   },
+
+  async checkForUpdate() {
+    set({ checkingUpdate: true, updateError: "" });
+    try {
+      const info = await api.checkForUpdate();
+      set({ update: info, updateDismissed: !info.available });
+    } catch (error) {
+      set({ updateError: errorMessage(error) });
+    } finally {
+      set({ checkingUpdate: false });
+    }
+  },
+
+  async installUpdate() {
+    const info = get().update;
+    if (!info?.available || get().updating) return;
+    set({ updating: true, updateError: "" });
+    try {
+      await api.installUpdate(info);
+    } catch (error) {
+      set({ updating: false, updateError: errorMessage(error) });
+    }
+  },
+
+  dismissUpdate: () => set({ updateDismissed: true }),
 
   enqueue(id) {
     if (!pendingIds.includes(id)) pendingIds.push(id);

@@ -74,6 +74,10 @@ export const api = {
     datasetName: string;
   }) => invoke<DatasetStats>("dataset_stats", params),
 
+  appVersion: () => invoke<string>("app_version"),
+  checkForUpdate: () => invoke<UpdateInfo>("check_for_update"),
+  installUpdate: (info: UpdateInfo) => invoke<void>("download_and_install_update", { info }),
+
   getCheckpoints: () => invoke<UploadCheckpoint[]>("get_checkpoints"),
   clearCheckpoint: (key: string) => invoke<void>("clear_checkpoint", { key }),
 
