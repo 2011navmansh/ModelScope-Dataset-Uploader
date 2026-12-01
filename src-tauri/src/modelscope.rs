@@ -532,6 +532,16 @@ async fn validate_blob(
                     status,
                     message.chars().take(300).collect::<String>()
                 );
+                if attempts.len() < 8 {
+                    attempts.push(format!(
+                        "{} bearer={} cookie={} -> {} {}",
+                        url.rsplit('/').next().unwrap_or("batch"),
+                        if bearer.is_some() { "yes" } else { "no" },
+                        if cookie.is_some() { "yes" } else { "no" },
+                        status,
+                        message.chars().take(80).collect::<String>()
+                    ));
+                }
                 continue;
             }
             let body = match serde_json::from_str::<Value>(&text) {
