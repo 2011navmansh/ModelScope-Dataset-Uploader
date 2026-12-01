@@ -589,20 +589,28 @@ async fn validate_blob(
     }))
     .map_err(|e| e.to_string())?;
     let token_cookie = format!("m_session_id={}", token);
-    // (bearer token, cookie header) combinations used by the various API generations.
+    let bearer = format!("Bearer {}", token);
+    // Git-LFS authenticates with Basic `oauth2:<token>` on the .git endpoint.
+    let basic_oauth = format!("Basic {}", BASE64.encode(format!("oauth2:{}", token)));
+    let basic_token = format!("Basic {}", BASE64.encode(format!("{}:", token)));
+
+    // (Authorization header value, Cookie header value)
     let mut modes: Vec<(Option<String>, Option<String>)> = vec![
-        (Some(token.to_string()), Some(token_cookie.clone())),
+        (Some(basic_oauth.clone()), Some(token_cookie.clone())),
+        (Some(basic_oauth.clone()), None),
+        (Some(basic_token.clone()), Some(token_cookie.clone())),
+        (Some(bearer.clone()), Some(token_cookie.clone())),
         (None, Some(token_cookie.clone())),
-        (Some(token.to_string()), None),
+        (Some(bearer.clone()), None),
         (None, Some(format!("m_session_id={}; modelscope_session={}", token, token))),
     ];
     if let Some(git) = git_token {
-        modes.push((Some(git.clone()), Some(format!("m_session_id={}", git))));
-        modes.push((Some(git.clone()), None));
+        modes.push((Some(format!("Bearer {}", git)), Some(format!("m_session_id={}", git))));
+        modes.push((Some(format!("Bearer {}", git)), None));
     }
     if let Some(cookie) = session {
         modes.push((None, Some(format!("m_session_id={}", cookie))));
-        modes.push((Some(token.to_string()), Some(format!("m_session_id={}", cookie))));
+        modes.push((Some(bearer.clone()), Some(format!("m_session_id={}", cookie))));
     }
 
     // Try the combination that worked last time first — normally one request.
