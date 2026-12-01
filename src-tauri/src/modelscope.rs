@@ -435,10 +435,53 @@ fn lfs_client() -> Result<Client, String> {
         .map_err(|e| e.to_string())
 }
 
-/// Mirrors the official SDK's `/api/v1/login`: exchanges the SDK token for a
-/// server-issued session cookie and a git access token. Large-file endpoints
-/// may require either of them instead of the raw SDK token.
+struct LoginCache {
+    key: String,
+    at: Instant,
+    cookie: Option<String>,
+    git_token: Option<String>,
+}
+
+static LOGIN_CACHE: OnceLock<Mutex<Option<LoginCache>>> = OnceLock::new();
+
+fn cached_login(key: &str) -> Option<(Option<String>, Option<String>)> {
+    let slot = LOGIN_CACHE.get_or_init(|| Mutex::new(None));
+    let guard = slot.lock().ok()?;
+    let cached = guard.as_ref()?;
+    if cached.key == key && cached.at.elapsed() < Duration::from_secs(1800) {
+        Some((cached.cookie.clone(), cached.git_token.clone()))
+    } else {
+        None
+    }
+}
+
+fn store_login(key: &str, cookie: &Option<String>, git_token: &Option<String>) {
+    if cookie.is_none() && git_token.is_none() {
+        return;
+    }
+    if let Ok(slot) = LOGIN_CACHE.get_or_init(|| Mutex::new(None)).lock() {
+        *slot = Some(LoginCache {
+            key: key.to_string(),
+            at: Instant::now(),
+            cookie: cookie.clone(),
+            git_token: git_token.clone(),
+        });
+    }
+}
+
+fn clear_login_cache() {
+    if let Ok(slot) = LOGIN_CACHE.get_or_init(|| Mutex::new(None)).lock() {
+        *slot = None;
+    }
+}
+
+/// Mirrors the official SDK's `/api/v1/login`, cached for 30 minutes so only
+/// the first batch pays for the round trip.
 async fn login_session(token: &str, base: &str) -> (Option<String>, Option<String>) {
+    let key = format!("{}|{}", base, token);
+    if let Some(cached) = cached_login(&key) {
+        return cached;
+    }
     let client = match lfs_client() {
         Ok(client) => client,
         Err(_) => return (None, None),
