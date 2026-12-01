@@ -341,6 +341,8 @@ export const useStore = create<AppState>((set, get) => ({
     void get().checkForUpdate();
   },
 
+  setDisplaySpeed: (bytesPerSecond) => set({ displaySpeed: bytesPerSecond }),
+
   setView: (view) => set({ view }),
   setSearchQuery: (query) => set({ searchQuery: query }),
   setFilter: (filter) => set({ filter }),

@@ -8,6 +8,7 @@ import { Card, Progress } from "../ui";
 
 export function LiveTransferCard() {
   const uploads = useStore((state) => state.uploads);
+  const displaySpeed = useStore((state) => state.displaySpeed);
   const active = uploads.find((item) => item.status === "uploading");
   const completed = uploads.filter((item) => item.status === "completed").length;
   const percent = active?.progress ?? 0;
@@ -47,7 +48,7 @@ export function LiveTransferCard() {
                 key={index}
                 className="w-full rounded-sm bg-accent/70"
                 animate={{
-                  height: `${20 + Math.abs(Math.sin(index * 0.9 + active.bytesPerSecond / 1e6)) * 80}%`,
+                  height: `${20 + Math.abs(Math.sin(index * 0.9 + displaySpeed / 1e6)) * 80}%`,
                 }}
                 transition={{ duration: 0.6 }}
               />
@@ -64,7 +65,7 @@ export function LiveTransferCard() {
             <div>
               <p className="text-[10px] text-faint">Speed</p>
               <p className="mt-0.5 font-mono text-[14px] font-semibold tabular text-ink">
-                {formatSpeed(active.bytesPerSecond)}
+                {formatSpeed(displaySpeed)}
               </p>
             </div>
             <div>

@@ -68,6 +68,7 @@ export function TotalSpeedCard() {
         .reduce((sum, item) => sum + item.bytesPerSecond, 0);
       const next = liveBytes > 0 ? liveBytes / (1024 * 1024) : 0;
 
+      state.setDisplaySpeed(liveBytes);
       targets.shift();
       targets.push(next);
       peak = next > 0 ? Math.max(peak, next) : 0;
