@@ -16,7 +16,7 @@ use sha2::{Digest, Sha256};
 use tauri::ipc::Channel;
 use tokio::io::AsyncReadExt;
 
-use crate::models::{AuthSession, BatchFile, SavedDataset, UploadPlan, UploadProgress};
+use crate::models::{AuthSession, BatchFile, DatasetStats, SavedDataset, UploadPlan, UploadProgress};
 
 const CHUNK_SIZE: usize = 64 * 1024;
 const PROGRESS_INTERVAL: f64 = 0.05;
@@ -1200,15 +1200,38 @@ pub async fn upload_batch(
     Ok(total)
 }
 
-/// Counts the files actually stored in a dataset by walking the repository
-/// tree on ModelScope. Local `file_count` values start at zero, so the list
-/// view has to ask the server what was really committed.
-pub async fn dataset_file_count(
+/// Files ModelScope creates automatically for every repository. They are not
+/// user data, so they are excluded from the count and size shown in the app.
+fn is_generated_file(name: &str) -> bool {
+    matches!(
+        name.to_ascii_lowercase().as_str(),
+        ".gitattributes" | ".gitignore" | ".gitmodules" | ".gitkeep" | "readme.md"
+    )
+}
+
+fn tree_entry_name(entry: &Value) -> String {
+    let raw = first_key(entry, &["Path", "path", "Name", "name", "Key", "key"])
+        .and_then(|value| value.as_str())
+        .unwrap_or("");
+    raw.rsplit(['/', '\\']).next().unwrap_or(raw).to_string()
+}
+
+fn tree_entry_size(entry: &Value) -> u64 {
+    let value = first_key(entry, &["Size", "size"]);
+    value
+        .and_then(|value| value.as_u64())
+        .or_else(|| value.and_then(|value| value.as_str()).and_then(|text| text.parse().ok()))
+        .unwrap_or(0)
+}
+
+/// Reads the real file count and total size from the signed-in account's
+/// dataset tree, ignoring ModelScope's generated metadata files.
+pub async fn dataset_stats(
     token: &str,
     site: &str,
     owner: &str,
     dataset: &str,
-) -> Result<u64, String> {
+) -> Result<DatasetStats, String> {
     let base = normalize_site(site)?;
     let client = api_client(token)?;
 
@@ -1227,7 +1250,10 @@ pub async fn dataset_file_count(
         .map(str::to_string)
         .unwrap_or_else(|| format!("{}/{}", owner, dataset));
 
-    let mut total = 0u64;
+    let mut stats = DatasetStats {
+        file_count: 0,
+        total_bytes: 0,
+    };
     let page_size = 1000usize;
     for page in 1..=200u32 {
         let page_number = page.to_string();
@@ -1253,23 +1279,22 @@ pub async fn dataset_file_count(
             .and_then(|value| value.as_array())
             .cloned()
             .unwrap_or_default();
-        total += files
-            .iter()
-            .filter(|entry| {
-                let kind = entry
-                    .get("Type")
-                    .or_else(|| entry.get("type"))
-                    .and_then(|value| value.as_str())
-                    .unwrap_or("blob")
-                    .to_ascii_lowercase();
-                kind != "tree"
-            })
-            .count() as u64;
+        for entry in &files {
+            let kind = first_key(entry, &["Type", "type"])
+                .and_then(|value| value.as_str())
+                .unwrap_or("blob")
+                .to_ascii_lowercase();
+            if kind == "tree" || is_generated_file(&tree_entry_name(entry)) {
+                continue;
+            }
+            stats.file_count += 1;
+            stats.total_bytes = stats.total_bytes.saturating_add(tree_entry_size(entry));
+        }
         if files.len() < page_size {
             break;
         }
     }
-    Ok(total)
+    Ok(stats)
 }
 
 pub fn file_info(path: &str) -> Result<(String, u64), String> {

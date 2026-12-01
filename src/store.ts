@@ -550,39 +550,55 @@ export const useStore = create<AppState>((set, get) => ({
     const datasets = get().datasets;
     if (!session || !datasets.length) return;
 
-    const localCount = (dataset: SavedDataset) => {
+    const localStats = (dataset: SavedDataset) => {
       const checkpoint = get().checkpoints.find(
         (item) => item.key === checkpointKey(dataset.Site || session.site, dataset.Owner, dataset.Name),
       );
       if (checkpoint) {
         return checkpoint.committedBatches.reduce(
-          (sum, index) => sum + (checkpoint.batches[index]?.length ?? 0),
-          0,
+          (stats, index) => {
+            for (const file of checkpoint.batches[index] ?? []) {
+              stats.fileCount += 1;
+              stats.totalBytes += file.size;
+            }
+            return stats;
+          },
+          { fileCount: 0, totalBytes: 0 },
         );
       }
-      return get().history.filter(
-        (entry) => entry.DatasetName === dataset.Name && entry.Status === 2,
-      ).length;
+      return get()
+        .history.filter((entry) => entry.DatasetName === dataset.Name && entry.Status === 2)
+        .reduce(
+          (stats, entry) => ({
+            fileCount: stats.fileCount + 1,
+            totalBytes: stats.totalBytes + entry.FileSizeBytes,
+          }),
+          { fileCount: 0, totalBytes: 0 },
+        );
     };
 
-    const counts = await Promise.all(
+    const results = await Promise.all(
       datasets.map(async (dataset) => {
-        const count = await api
-          .datasetFileCount({
+        const stats = await api
+          .datasetStats({
             token: session.token,
             site: dataset.Site || session.site,
             owner: dataset.Owner,
             datasetName: dataset.Name,
           })
-          .catch(() => localCount(dataset));
-        return { dataset, count };
+          .catch(() => localStats(dataset));
+        return { dataset, stats };
       }),
     );
 
     let next = datasets;
-    for (const { dataset, count } of counts) {
-      if (count !== dataset.FileCount) {
-        next = await api.recordDataset({ ...dataset, FileCount: count });
+    for (const { dataset, stats } of results) {
+      if (stats.fileCount !== dataset.FileCount || stats.totalBytes !== (dataset.TotalBytes ?? 0)) {
+        next = await api.recordDataset({
+          ...dataset,
+          FileCount: stats.fileCount,
+          TotalBytes: stats.totalBytes,
+        });
       }
     }
     set({ datasets: next });

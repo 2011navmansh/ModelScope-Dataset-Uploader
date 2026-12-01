@@ -82,7 +82,13 @@ export interface SavedDataset {
   Url: string;
   Site: string;
   FileCount: number;
+  TotalBytes: number;
   CreatedAt: string;
+}
+
+export interface DatasetStats {
+  fileCount: number;
+  totalBytes: number;
 }
 
 export interface UploadItem {

@@ -8,7 +8,7 @@ use tauri::Manager;
 
 use commands::{
     add_account, cancel_upload, clear_checkpoint, clear_history, create_dataset,
-    dataset_file_count, expand_paths, file_info, get_accounts, get_checkpoints, get_datasets,
+    dataset_stats, expand_paths, file_info, get_accounts, get_checkpoints, get_datasets,
     get_history, get_settings, plan_upload,
     record_dataset, record_history, remove_account, remove_history, save_settings, upload_batch,
     upload_file, validate_token, AppState,
@@ -32,7 +32,7 @@ pub fn run() {
             cancel_upload,
             file_info,
             expand_paths,
-            dataset_file_count,
+            dataset_stats,
             get_settings,
             save_settings,
             get_accounts,

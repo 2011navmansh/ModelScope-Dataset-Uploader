@@ -9,8 +9,8 @@ use crate::{
     batching,
     modelscope,
     models::{
-        AppSettings, AuthSession, BatchFile, SavedAccount, SavedDataset, UploadCheckpoint,
-        UploadHistoryEntry, UploadPlan, UploadProgress,
+        AppSettings, AuthSession, BatchFile, DatasetStats, SavedAccount, SavedDataset,
+        UploadCheckpoint, UploadHistoryEntry, UploadPlan, UploadProgress,
     },
     persistence,
 };
@@ -245,15 +245,15 @@ pub fn expand_paths(paths: Vec<String>) -> Result<Vec<String>, String> {
     modelscope::expand_paths(paths)
 }
 
-/// Live file count for a dataset, read from the signed-in account on ModelScope.
+/// Live file count and size for a dataset, read from the signed-in account.
 #[tauri::command]
-pub async fn dataset_file_count(
+pub async fn dataset_stats(
     token: String,
     site: String,
     owner: String,
     dataset_name: String,
-) -> Result<u64, String> {
-    modelscope::dataset_file_count(&token, &site, &owner, &dataset_name)
+) -> Result<DatasetStats, String> {
+    modelscope::dataset_stats(&token, &site, &owner, &dataset_name)
         .await
         .map_err(clean)
 }

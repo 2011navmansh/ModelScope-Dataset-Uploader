@@ -2,6 +2,7 @@ import { Channel, invoke } from "@tauri-apps/api/core";
 import type {
   AuthSession,
   BatchFile,
+  DatasetStats,
   HistoryEntry,
   SavedAccount,
   SavedDataset,
@@ -65,12 +66,12 @@ export const api = {
     channel: Channel<UploadProgressPayload>;
   }) => invoke<number>("upload_batch", params),
 
-  datasetFileCount: (params: {
+  datasetStats: (params: {
     token: string;
     site: string;
     owner: string;
     datasetName: string;
-  }) => invoke<number>("dataset_file_count", params),
+  }) => invoke<DatasetStats>("dataset_stats", params),
 
   getCheckpoints: () => invoke<UploadCheckpoint[]>("get_checkpoints"),
   clearCheckpoint: (key: string) => invoke<void>("clear_checkpoint", { key }),
