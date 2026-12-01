@@ -8,6 +8,7 @@ import { SetupOverlay } from "./components/SetupOverlay";
 import { SuccessOverlay } from "./components/SuccessOverlay";
 import { DragOverlay } from "./components/DragOverlay";
 import { ToastStack } from "./components/ToastStack";
+import { UpdateBanner } from "./components/UpdateBanner";
 
 export default function App() {
   const initialize = useStore((state) => state.initialize);
