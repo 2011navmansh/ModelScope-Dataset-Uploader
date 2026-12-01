@@ -181,6 +181,7 @@ interface AppState {
   startSetup: () => Promise<void>;
   resumeCheckpoint: (key: string) => void;
   forgetCheckpoint: (key: string) => Promise<void>;
+  refreshDatasetCounts: () => Promise<void>;
 
   enqueue: (id: string) => void;
   processQueue: () => void;
@@ -544,6 +545,49 @@ export const useStore = create<AppState>((set, get) => ({
     set((state) => ({ checkpoints: state.checkpoints.filter((item) => item.key !== key) }));
   },
 
+  async refreshDatasetCounts() {
+    const session = get().session;
+    const datasets = get().datasets;
+    if (!session || !datasets.length) return;
+
+    const localCount = (dataset: SavedDataset) => {
+      const checkpoint = get().checkpoints.find(
+        (item) => item.key === checkpointKey(dataset.Site || session.site, dataset.Owner, dataset.Name),
+      );
+      if (checkpoint) {
+        return checkpoint.committedBatches.reduce(
+          (sum, index) => sum + (checkpoint.batches[index]?.length ?? 0),
+          0,
+        );
+      }
+      return get().history.filter(
+        (entry) => entry.DatasetName === dataset.Name && entry.Status === 2,
+      ).length;
+    };
+
+    const counts = await Promise.all(
+      datasets.map(async (dataset) => {
+        const count = await api
+          .datasetFileCount({
+            token: session.token,
+            site: dataset.Site || session.site,
+            owner: dataset.Owner,
+            datasetName: dataset.Name,
+          })
+          .catch(() => localCount(dataset));
+        return { dataset, count };
+      }),
+    );
+
+    let next = datasets;
+    for (const { dataset, count } of counts) {
+      if (count !== dataset.FileCount) {
+        next = await api.recordDataset({ ...dataset, FileCount: count });
+      }
+    }
+    set({ datasets: next });
+  },
+
   enqueue(id) {
     if (!pendingIds.includes(id)) pendingIds.push(id);
     set((state) => ({
@@ -654,6 +698,7 @@ export const useStore = create<AppState>((set, get) => ({
             fileName: finished.fileName,
           },
         });
+        void get().refreshDatasetCounts();
       }
       get().addToast("Upload complete", `${finished.fileName} → ${finished.datasetName}`, finished.datasetUrl);
     } catch (error) {

@@ -1,5 +1,5 @@
-import { useMemo } from "react";
-import { Copy, Database, ExternalLink, Globe2, Plus } from "lucide-react";
+import { useEffect, useMemo } from "react";
+import { Copy, Database, ExternalLink, Globe2, Plus, RefreshCw } from "lucide-react";
 
 import { useStore } from "../store";
 import { Button, Card, IconButton } from "./ui";
@@ -9,6 +9,13 @@ export function DatasetsView() {
   const copyLink = useStore((state) => state.copyLink);
   const openLink = useStore((state) => state.openLink);
   const openFilePicker = useStore((state) => state.openFilePicker);
+  const session = useStore((state) => state.session);
+  const refreshDatasetCounts = useStore((state) => state.refreshDatasetCounts);
+
+  // Sync with the signed-in ModelScope account whenever this view is opened.
+  useEffect(() => {
+    if (session) void refreshDatasetCounts();
+  }, [session?.token, refreshDatasetCounts]);
 
   const rows = useMemo(() => [...datasets].reverse(), [datasets]);
 
@@ -33,9 +40,19 @@ export function DatasetsView() {
               <h3 className="text-[13px] font-semibold text-ink">Created datasets</h3>
               <span className="rounded-full bg-raised px-1.5 py-0.5 font-mono text-[9px] text-muted">{rows.length}</span>
             </div>
-            <span className="inline-flex items-center gap-1 rounded-full border border-accent/25 bg-accent-soft/40 px-2 py-0.5 text-[10px] text-accent">
-              <Globe2 className="h-3 w-3" /> Public
-            </span>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => void refreshDatasetCounts()}
+                title="Sync file counts from ModelScope"
+                className="inline-flex h-7 items-center gap-1.5 rounded-full border border-line bg-canvas px-2.5 text-[10px] text-muted transition-colors hover:text-accent"
+              >
+                <RefreshCw className="h-3 w-3" /> Sync
+              </button>
+              <span className="inline-flex items-center gap-1 rounded-full border border-accent/25 bg-accent-soft/40 px-2 py-0.5 text-[10px] text-accent">
+                <Globe2 className="h-3 w-3" /> Public
+              </span>
+            </div>
           </div>
 
           {rows.length === 0 ? (
