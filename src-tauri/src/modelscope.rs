@@ -425,10 +425,10 @@ fn lfs_client() -> Result<Client, String> {
             .as_nanos()
     );
     if let Ok(value) = header::HeaderValue::from_str(&request_id) {
-        headers.insert("X-Modelscope-Request-Id", value);
+        headers.insert("X-Request-ID", value);
     }
     Client::builder()
-        .user_agent("modelscope/1.34.0; ModelScopeDatasetUploader/1.0")
+        .user_agent("git-lfs/3.4.1 (GitHub; windows amd64; go 1.21.0); modelscope/1.34.0; ModelScopeDatasetUploader/1.0")
         .default_headers(headers)
         .timeout(Duration::from_secs(3600))
         .build()
@@ -633,7 +633,7 @@ async fn validate_blob(
     let mut last_error = "Blob validation returned no objects".to_string();
     let mut attempts: Vec<String> = Vec::new();
     for url in candidates {
-        for (bearer, cookie) in &modes {
+        for (authorization, cookie) in &modes {
             let client = match lfs_client() {
                 Ok(client) => client,
                 Err(error) => {
@@ -646,8 +646,8 @@ async fn validate_blob(
                 .header("Accept", "application/vnd.git-lfs+json")
                 .header("Content-Type", "application/vnd.git-lfs+json")
                 .body(payload.clone());
-            if let Some(value) = bearer {
-                request = request.header(header::AUTHORIZATION, format!("Bearer {}", value));
+            if let Some(value) = authorization {
+                request = request.header(header::AUTHORIZATION, value);
             }
             if let Some(value) = cookie {
                 request = request.header(header::COOKIE, value);
@@ -679,9 +679,13 @@ async fn validate_blob(
                 );
                 if attempts.len() < 8 {
                     attempts.push(format!(
-                        "{} bearer={} cookie={} -> {} {}",
+                        "{} auth={} cookie={} -> {} {}",
                         url.rsplit('/').next().unwrap_or("batch"),
-                        if bearer.is_some() { "yes" } else { "no" },
+                        match authorization.as_deref() {
+                            Some(value) if value.starts_with("Basic ") => "Basic",
+                            Some(value) if value.starts_with("Bearer ") => "Bearer",
+                            _ => "none",
+                        },
                         if cookie.is_some() { "yes" } else { "no" },
                         status,
                         message.chars().take(80).collect::<String>()
@@ -710,7 +714,7 @@ async fn validate_blob(
                     &auth_key,
                     LfsAuth {
                         url: url.clone(),
-                        bearer: bearer.clone(),
+                        authorization: authorization.clone(),
                         cookie: cookie.clone(),
                     },
                 );
