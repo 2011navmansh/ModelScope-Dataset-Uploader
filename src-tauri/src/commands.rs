@@ -245,6 +245,19 @@ pub fn expand_paths(paths: Vec<String>) -> Result<Vec<String>, String> {
     modelscope::expand_paths(paths)
 }
 
+/// Live file count for a dataset, read from the signed-in account on ModelScope.
+#[tauri::command]
+pub async fn dataset_file_count(
+    token: String,
+    site: String,
+    owner: String,
+    dataset_name: String,
+) -> Result<u64, String> {
+    modelscope::dataset_file_count(&token, &site, &owner, &dataset_name)
+        .await
+        .map_err(clean)
+}
+
 // ---------------------------------------------------------------------------
 // Local settings, accounts and history
 // ---------------------------------------------------------------------------

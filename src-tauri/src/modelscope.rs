@@ -1199,6 +1199,78 @@ pub async fn upload_batch(
     Ok(total)
 }
 
+/// Counts the files actually stored in a dataset by walking the repository
+/// tree on ModelScope. Local `file_count` values start at zero, so the list
+/// view has to ask the server what was really committed.
+pub async fn dataset_file_count(
+    token: &str,
+    site: &str,
+    owner: &str,
+    dataset: &str,
+) -> Result<u64, String> {
+    let base = normalize_site(site)?;
+    let client = api_client(token)?;
+
+    let info_url = format!("{}/api/v1/datasets/{}/{}", base, owner, dataset);
+    let info_response = client
+        .get(info_url)
+        .send()
+        .await
+        .map_err(|e| format!("Could not read dataset info: {}", e))?;
+    let info = ensure_json(info_response, "Dataset info").await?;
+    let data = info.get("Data").or_else(|| info.get("data")).unwrap_or(&info);
+    let id = data
+        .get("Id")
+        .or_else(|| data.get("id"))
+        .and_then(|value| value.as_str())
+        .map(str::to_string)
+        .unwrap_or_else(|| format!("{}/{}", owner, dataset));
+
+    let mut total = 0u64;
+    let page_size = 1000usize;
+    for page in 1..=200u32 {
+        let page_number = page.to_string();
+        let page_limit = page_size.to_string();
+        let tree_url = format!("{}/api/v1/datasets/{}/repo/tree", base, id);
+        let response = client
+            .get(tree_url)
+            .query(&[
+                ("Revision", "master"),
+                ("Root", "/"),
+                ("Recursive", "True"),
+                ("PageNumber", &page_number),
+                ("PageSize", &page_limit),
+            ])
+            .send()
+            .await
+            .map_err(|e| format!("Could not read dataset files: {}", e))?;
+        let body = ensure_json(response, "Dataset files").await?;
+        let body_data = body.get("Data").or_else(|| body.get("data")).unwrap_or(&body);
+        let files = body_data
+            .get("Files")
+            .or_else(|| body_data.get("files"))
+            .and_then(|value| value.as_array())
+            .cloned()
+            .unwrap_or_default();
+        total += files
+            .iter()
+            .filter(|entry| {
+                let kind = entry
+                    .get("Type")
+                    .or_else(|| entry.get("type"))
+                    .and_then(|value| value.as_str())
+                    .unwrap_or("blob")
+                    .to_ascii_lowercase();
+                kind != "tree"
+            })
+            .count() as u64;
+        if files.len() < page_size {
+            break;
+        }
+    }
+    Ok(total)
+}
+
 pub fn file_info(path: &str) -> Result<(String, u64), String> {
     let meta = std::fs::metadata(path).map_err(|e| format!("Could not read {}: {}", path, e))?;
     let name = Path::new(path)
