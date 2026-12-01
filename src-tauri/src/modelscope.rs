@@ -1138,13 +1138,22 @@ pub async fn upload_file(
 ) -> Result<u64, String> {
     let base = normalize_site(site)?;
     let client = api_client(token)?;
-    let (session, git_token) = login_session(token, &base).await;
     let total = tokio::fs::metadata(file_path)
         .await
         .map_err(|e| format!("Could not read {}: {}", file_name, e))?
         .len();
-    let sha = hash_for_file(file_path, hashes).await?;
     let lfs = uses_lfs(file_name, total);
+    // Inline files never need a hash or a login round trip.
+    let (session, git_token) = if lfs {
+        login_session(token, &base).await
+    } else {
+        (None, None)
+    };
+    let sha = if lfs {
+        hash_for_file(file_path, hashes).await?
+    } else {
+        String::new()
+    };
     let id = upload_id.to_string();
 
     let inline_operation = || async {
@@ -1232,7 +1241,6 @@ pub async fn upload_batch(
 ) -> Result<u64, String> {
     let base = normalize_site(site)?;
     let client = api_client(token)?;
-    let (session, git_token) = login_session(token, &base).await;
     let id = upload_id.to_string();
 
     let indices = plan
@@ -1244,6 +1252,14 @@ pub async fn upload_batch(
         .map(|index| files.get(*index).ok_or_else(|| "Upload plan references a missing file".to_string()))
         .collect::<Result<_, String>>()?;
     let total: u64 = batch.iter().map(|file| file.size).sum();
+    let (session, git_token) = if batch
+        .iter()
+        .any(|file| uses_lfs(&file.name, file.size))
+    {
+        login_session(token, &base).await
+    } else {
+        (None, None)
+    };
 
     let mut operations: Vec<Value> = Vec::with_capacity(batch.len());
     let mut copied: u64 = 0;
@@ -1268,8 +1284,12 @@ pub async fn upload_batch(
             continue;
         }
 
-        let sha = hash_for_file(&file.path, hashes).await?;
         let lfs = uses_lfs(&file.name, file.size);
+        let sha = if lfs {
+            hash_for_file(&file.path, hashes).await?
+        } else {
+            String::new()
+        };
         let operation = if lfs {
             match validate_blob_with_retry(token, &base, owner, dataset, &sha, file.size, &session, &git_token).await {
                 Ok(Some(ticket)) => {
