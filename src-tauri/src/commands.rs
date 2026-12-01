@@ -201,12 +201,17 @@ pub async fn upload_batch(
         batch_index,
         cooldown_seconds,
         &already_committed,
+        &hashes,
         channel,
         speed_limit,
         cancel,
     )
     .await
     .map_err(clean);
+    persistence::save_hashes(
+        &app,
+        &hashes.lock().map_err(|e| e.to_string())?.clone(),
+    );
 
     if result.is_ok() {
         persistence::mark_batch_committed(&app, &key, batch_index);
