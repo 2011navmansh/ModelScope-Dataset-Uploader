@@ -13,6 +13,7 @@ import {
   STATUS_NUMBERS,
   type AuthSession,
   type BatchFile,
+  type CloudDataset,
   type DatasetLookup,
   type HistoryEntry,
   type SavedAccount,
@@ -196,6 +197,9 @@ interface AppState {
   resumeCheckpoint: (key: string) => void;
   forgetCheckpoint: (key: string) => Promise<void>;
   refreshDatasetCounts: () => Promise<void>;
+  syncCloudDatasets: () => Promise<void>;
+  syncingDatasets: boolean;
+  syncError: string;
   checkForUpdate: () => Promise<void>;
   installUpdate: () => Promise<void>;
   dismissUpdate: () => void;
@@ -249,6 +253,8 @@ export const useStore = create<AppState>((set, get) => ({
   checkingUpdate: false,
   updating: false,
   updateError: "",
+  syncingDatasets: false,
+  syncError: "",
   setupName: randomDatasetName(),
   setupLicense: randomLicense(),
   creatingDataset: false,

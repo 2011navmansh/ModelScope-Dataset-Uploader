@@ -2,6 +2,7 @@ import { Channel, invoke } from "@tauri-apps/api/core";
 import type {
   AuthSession,
   BatchFile,
+  CloudDataset,
   DatasetLookup,
   DatasetStats,
   HistoryEntry,
@@ -31,6 +32,10 @@ export const api = {
   removeHistory: (filePath: string, datasetName: string) =>
     invoke<HistoryEntry[]>("remove_history", { filePath, datasetName }),
   clearHistory: () => invoke<HistoryEntry[]>("clear_history"),
+
+  listAccountDatasets: (params: { token: string; site: string; owner: string }) =>
+    invoke<CloudDataset[]>("list_account_datasets", params),
+  saveDatasets: (datasets: SavedDataset[]) => invoke<void>("save_datasets", { datasets }),
 
   getDatasets: () => invoke<SavedDataset[]>("get_datasets"),
   recordDataset: (dataset: SavedDataset) => invoke<SavedDataset[]>("record_dataset", { dataset }),
