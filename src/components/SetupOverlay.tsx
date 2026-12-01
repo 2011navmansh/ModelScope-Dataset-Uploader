@@ -47,6 +47,13 @@ export function SetupOverlay() {
 
   const [pickerOpen, setPickerOpen] = useState(false);
   const [query, setQuery] = useState("");
+  const lookupTimer = useRef<number | undefined>(undefined);
+
+  const changeName = (value: string) => {
+    setName(value);
+    window.clearTimeout(lookupTimer.current);
+    lookupTimer.current = window.setTimeout(() => void inspectDatasetName(value), 450);
+  };
 
   const filtered = useMemo(
     () => LICENSES.filter((item) => item.toLowerCase().includes(query.trim().toLowerCase())),
@@ -57,7 +64,13 @@ export function SetupOverlay() {
     if (!files?.length) return;
     setPickerOpen(false);
     setQuery("");
-  }, [files]);
+    lookupTimer.current = window.setTimeout(
+      () => void inspectDatasetName(useStore.getState().setupName),
+      300,
+    );
+  }, [files, inspectDatasetName]);
+
+  useEffect(() => () => window.clearTimeout(lookupTimer.current), []);
 
   const closePicker = () => {
     setPickerOpen(false);
@@ -205,17 +218,40 @@ export function SetupOverlay() {
                       <input
                         autoFocus
                         value={name}
-                        onChange={(event) => setName(event.target.value)}
+                        onChange={(event) => changeName(event.target.value)}
                         spellCheck={false}
                         disabled={creating}
                         className="h-10 min-w-0 flex-1 rounded-lg border border-line bg-canvas px-3 font-mono text-[12px] text-ink focus:border-accent/60 focus:outline-none focus:ring-2 focus:ring-accent/15"
                       />
-                      <IconButton title="Roll a new random name" onClick={randomName} disabled={creating}>
+                      <IconButton
+                        title="Roll a new random name"
+                        onClick={() => {
+                          randomName();
+                          window.setTimeout(
+                            () => void inspectDatasetName(useStore.getState().setupName),
+                            50,
+                          );
+                        }}
+                        disabled={creating}
+                      >
                         <Shuffle className="h-3.5 w-3.5" />
                       </IconButton>
                     </div>
                     <p className="mt-1.5 truncate font-mono text-[10px] text-faint">
                       {site.replace(/\/$/, "")}/datasets/{namespace}/{name || "—"}/files
+                    </p>
+                    <p
+                      className={`mt-1.5 text-[10px] ${
+                        existingDataset ? "font-medium text-success" : "text-faint"
+                      }`}
+                    >
+                      {checkingDataset
+                        ? "Checking ModelScope for this dataset…"
+                        : existingDataset
+                          ? `Existing dataset found · license ${existingDataset.license || license} · files will be added to it`
+                          : datasetLookupError
+                            ? `Could not check dataset: ${datasetLookupError}`
+                            : "New public dataset will be created."}
                     </p>
                   </div>
 
@@ -261,7 +297,11 @@ export function SetupOverlay() {
                   </Button>
                   <Button variant="primary" onClick={() => void start()} disabled={creating}>
                     {creating ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
-                    {creating ? "Creating…" : "Create & Upload"}
+                    {creating
+                      ? "Uploading…"
+                      : existingDataset
+                        ? "Upload to existing"
+                        : "Create & Upload"}
                   </Button>
                 </div>
               </div>
