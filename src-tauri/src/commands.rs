@@ -3,13 +3,15 @@ use std::{
     sync::{atomic::AtomicBool, Arc, Mutex},
 };
 
+
 use tauri::{ipc::Channel, AppHandle, State};
 
 use crate::{
     batching,
     modelscope,
     models::{
-        AppSettings, AuthSession, BatchFile, DatasetLookup, DatasetStats, SavedAccount, SavedDataset,
+        AppSettings, AuthSession, BatchFile, DatasetLookup, DatasetStats, HashEntry, SavedAccount,
+        SavedDataset,
         UploadCheckpoint, UploadHistoryEntry, UploadPlan, UploadProgress,
     },
     persistence,
@@ -76,6 +78,7 @@ pub async fn upload_file(
     let speed_limit = Arc::new(std::sync::atomic::AtomicI64::new(
         settings.effective_speed_limit(),
     ));
+    let hashes = Arc::new(Mutex::new(persistence::load_hashes(&app)));
 
     let result = modelscope::upload_file(
         &upload_id,
