@@ -1020,7 +1020,7 @@ pub async fn upload_file(
     };
 
     let operation: Value = if lfs {
-        match validate_blob_with_retry(token, &base, owner, dataset, &sha, total, &session).await {
+        match validate_blob_with_retry(token, &base, owner, dataset, &sha, total, &session, &git_token).await {
             Ok(Some(ticket)) => {
                 upload_blob_with_retry(
                     &client, &ticket, token, file_path, total, 0, total, upload_id, &channel, speed_limit, cancel,
