@@ -2,6 +2,7 @@ import { Channel, invoke } from "@tauri-apps/api/core";
 import type {
   AuthSession,
   BatchFile,
+  DatasetLookup,
   DatasetStats,
   HistoryEntry,
   SavedAccount,
@@ -73,6 +74,13 @@ export const api = {
     owner: string;
     datasetName: string;
   }) => invoke<DatasetStats>("dataset_stats", params),
+
+  inspectDataset: (params: {
+    token: string;
+    site: string;
+    owner: string;
+    datasetName: string;
+  }) => invoke<DatasetLookup>("inspect_dataset", params),
 
   appVersion: () => invoke<string>("app_version"),
   checkForUpdate: () => invoke<UpdateInfo>("check_for_update"),

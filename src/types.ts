@@ -91,6 +91,16 @@ export interface DatasetStats {
   totalBytes: number;
 }
 
+export interface DatasetLookup {
+  exists: boolean;
+  id: string;
+  name: string;
+  owner: string;
+  license: string;
+  visibility: number;
+  url: string;
+}
+
 export interface UpdateInfo {
   available: boolean;
   version: string;

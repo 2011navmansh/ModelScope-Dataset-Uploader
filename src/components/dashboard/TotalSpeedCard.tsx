@@ -119,20 +119,22 @@ export function TotalSpeedCard() {
   const limitLabel = settings.SpeedLimitEnabled ? `Limit ${settings.SpeedLimitKBps} KB/s` : "Limit Off";
 
   return (
-    <div className="relative flex min-h-[104px] flex-col overflow-hidden rounded-2xl border border-[#232d40] bg-[#0d1420] px-4 py-3.5 shadow-card">
-      <div className="pointer-events-none absolute inset-x-0 top-0 h-16 bg-gradient-to-b from-[#1b2742]/60 to-transparent" />
+    <div className="relative flex min-h-[104px] flex-col overflow-hidden rounded-2xl border border-line bg-panel px-4 py-3.5 shadow-card dark:border-[#232d40] dark:bg-[#0d1420]">
+      <div className="pointer-events-none absolute inset-x-0 top-0 h-16 bg-gradient-to-b from-accent-soft/40 to-transparent dark:from-[#1b2742]/60" />
 
       <div className="relative flex items-start justify-between gap-2">
         <div className="min-w-0">
-          <p className="text-[10px] font-semibold uppercase tracking-[0.17em] text-[#7f8da6]">Total speed</p>
+          <p className="text-[10px] font-semibold uppercase tracking-[0.17em] text-muted dark:text-[#7f8da6]">
+            Total speed
+          </p>
           <div className="mt-1 flex items-baseline gap-1.5">
             <span
               ref={valueRef}
-              className="font-mono text-[24px] font-semibold leading-none tracking-[-0.04em] text-white tabular"
+              className="font-mono text-[24px] font-semibold leading-none tracking-[-0.04em] text-ink tabular dark:text-white"
             >
               0
             </span>
-            <span ref={unitRef} className="text-[11px] font-medium text-[#9aa8bf]">
+            <span ref={unitRef} className="text-[11px] font-medium text-muted dark:text-[#9aa8bf]">
               B/s
             </span>
           </div>
@@ -171,13 +173,16 @@ export function TotalSpeedCard() {
         </svg>
       </div>
 
-      <div className="relative mt-1 flex items-center justify-between border-t border-white/[0.07] pt-1.5 text-[9px] text-[#8794aa]">
+      <div className="relative mt-1 flex items-center justify-between border-t border-line pt-1.5 text-[9px] text-faint dark:border-white/[0.07] dark:text-[#8794aa]">
         <span className="inline-flex items-center gap-1">
           <Gauge className="h-3 w-3" strokeWidth={1.8} />
           {limitLabel}
         </span>
         <span>
-          Peak <span ref={peakRef} className="font-mono tabular text-[#c2ccdc]">0.0 MB/s</span>
+          Peak{" "}
+          <span ref={peakRef} className="font-mono tabular text-ink dark:text-[#c2ccdc]">
+            0.0 MB/s
+          </span>
         </span>
       </div>
     </div>

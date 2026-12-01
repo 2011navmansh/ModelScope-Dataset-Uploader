@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type KeyboardEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   Check,
@@ -37,6 +37,10 @@ export function SetupOverlay() {
   const site = useStore((state) => state.session?.site ?? "https://www.modelscope.ai");
   const setName = useStore((state) => state.setSetupName);
   const randomName = useStore((state) => state.randomName);
+  const existingDataset = useStore((state) => state.existingDataset);
+  const checkingDataset = useStore((state) => state.checkingDataset);
+  const datasetLookupError = useStore((state) => state.datasetLookupError);
+  const inspectDatasetName = useStore((state) => state.inspectDatasetName);
   const setLicense = useStore((state) => state.setSetupLicense);
   const cancel = useStore((state) => state.cancelSetup);
   const start = useStore((state) => state.startSetup);

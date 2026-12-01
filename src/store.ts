@@ -8,11 +8,12 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import { api, progressChannel } from "./lib/api";
 import { isTauri } from "./lib/tauri";
 import { errorMessage, formatSize } from "./lib/format";
-import { LICENSE_SPDX, normalizeDatasetName, randomDatasetName, randomLicense } from "./lib/names";
+import { LICENSES, LICENSE_SPDX, normalizeDatasetName, randomDatasetName, randomLicense } from "./lib/names";
 import {
   STATUS_NUMBERS,
   type AuthSession,
   type BatchFile,
+  type DatasetLookup,
   type HistoryEntry,
   type SavedAccount,
   type SavedDataset,
@@ -152,6 +153,9 @@ interface AppState {
   signingIn: boolean;
   loginStatus: string;
   setupFiles: SetupFile[] | null;
+  existingDataset: DatasetLookup | null;
+  checkingDataset: boolean;
+  datasetLookupError: string;
   uploadPlan: UploadPlan | null;
   checkpoints: UploadCheckpoint[];
   update: UpdateInfo | null;
@@ -185,6 +189,7 @@ interface AppState {
   setSetupLicense: (license: string) => void;
   cancelSetup: () => void;
   startSetup: () => Promise<void>;
+  inspectDatasetName: (name: string) => Promise<void>;
   resumeCheckpoint: (key: string) => void;
   forgetCheckpoint: (key: string) => Promise<void>;
   refreshDatasetCounts: () => Promise<void>;
@@ -230,6 +235,9 @@ export const useStore = create<AppState>((set, get) => ({
   signingIn: false,
   loginStatus: "Enter a ModelScope SDK token to connect your account.",
   setupFiles: null,
+  existingDataset: null,
+  checkingDataset: false,
+  datasetLookupError: "",
   uploadPlan: null,
   checkpoints: [],
   update: null,
@@ -433,7 +441,40 @@ export const useStore = create<AppState>((set, get) => ({
   setSetupName: (name) => set({ setupName: name }),
   randomName: () => set({ setupName: randomDatasetName() }),
   setSetupLicense: (license) => set({ setupLicense: license }),
-  cancelSetup: () => set({ setupFiles: null, uploadPlan: null }),
+  cancelSetup: () => set({ setupFiles: null, uploadPlan: null, existingDataset: null }),
+
+  async inspectDatasetName(name) {
+    const session = get().session;
+    const normalized = normalizeDatasetName(name);
+    if (!session || !normalized) {
+      set({ existingDataset: null, datasetLookupError: "" });
+      return;
+    }
+    set({ checkingDataset: true, datasetLookupError: "" });
+    try {
+      const lookup = await api.inspectDataset({
+        token: session.token,
+        site: session.site,
+        owner: session.login,
+        datasetName: normalized,
+      });
+      if (!lookup.exists || normalizeDatasetName(lookup.name) !== normalized) {
+        set({ existingDataset: null });
+        return;
+      }
+      const spdx = lookup.license.trim().toLowerCase();
+      const display = LICENSES.find((item) => LICENSE_SPDX[item] === spdx)
+        ?? LICENSES.find((item) => item.toLowerCase() === spdx);
+      set({
+        existingDataset: lookup,
+        setupLicense: display ?? get().setupLicense,
+      });
+    } catch (error) {
+      set({ existingDataset: null, datasetLookupError: errorMessage(error) });
+    } finally {
+      set({ checkingDataset: false });
+    }
+  },
 
   async startSetup() {
     const files = get().setupFiles;
@@ -442,6 +483,10 @@ export const useStore = create<AppState>((set, get) => ({
 
     const name = normalizeDatasetName(get().setupName) || randomDatasetName();
     const license = get().setupLicense;
+    const lookup = get().existingDataset;
+    const reuse = lookup?.exists && normalizeDatasetName(lookup.name) === name && lookup.owner === session.login
+      ? lookup
+      : null;
     const batchFiles: BatchFile[] = files.map((file) => ({
       path: file.path,
       name: file.name,
@@ -453,13 +498,25 @@ export const useStore = create<AppState>((set, get) => ({
     set({ creatingDataset: true });
     try {
       const spdx = LICENSE_SPDX[license as keyof typeof LICENSE_SPDX] ?? license.toLowerCase();
-      const dataset = await api.createDataset({
-        token: session.token,
-        site: session.site,
-        owner: session.login,
-        name,
-        license: spdx,
-      });
+      const dataset = reuse
+        ? {
+            Id: reuse.id || `${reuse.owner}/${reuse.name}`,
+            Name: reuse.name,
+            Owner: reuse.owner,
+            License: license,
+            Url: reuse.url,
+            Site: session.site,
+            FileCount: 0,
+            TotalBytes: 0,
+            CreatedAt: new Date().toISOString(),
+          }
+        : await api.createDataset({
+            token: session.token,
+            site: session.site,
+            owner: session.login,
+            name,
+            license: spdx,
+          });
       const datasets = await api.recordDataset(dataset);
       const datasetName = dataset.Name || name;
       const owner = dataset.Owner || session.login;
@@ -480,6 +537,7 @@ export const useStore = create<AppState>((set, get) => ({
         datasets,
         setupFiles: null,
         uploadPlan: null,
+        existingDataset: null,
         checkpoints: [
           {
             key: checkpointKey(session.site, owner, datasetName),
@@ -502,12 +560,12 @@ export const useStore = create<AppState>((set, get) => ({
       }));
       items.forEach((item) => get().enqueue(item.id));
       get().addToast(
-        "Dataset created",
+        reuse ? "Uploading to existing dataset" : "Dataset created",
         `${owner}/${datasetName} · ${plan.estimatedCommits} commit${plan.estimatedCommits === 1 ? "" : "s"} planned.`,
         datasetUrl,
       );
     } catch (error) {
-      get().addToast("Could not create dataset", errorMessage(error));
+      get().addToast(reuse ? "Could not upload to dataset" : "Could not create dataset", errorMessage(error));
     } finally {
       set({ creatingDataset: false });
     }
