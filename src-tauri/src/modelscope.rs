@@ -904,37 +904,57 @@ async fn upload_blob_once(
     Ok(())
 }
 
+/// Uploads a blob, re-validating before every retry. A pause, VPN/proxy/DNS
+/// switch or dropped connection makes the old presigned URL unusable, so each
+/// attempt must obtain a fresh ticket instead of reusing the stale one.
+#[allow(clippy::too_many_arguments)]
 async fn upload_blob_with_retry(
     client: &Client,
-    ticket: &UploadTicket,
     token: &str,
-    file_path: &str,
+    base: &str,
+    owner: &str,
+    dataset: &str,
+    sha: &str,
     total: u64,
+    file_path: &str,
     progress_base: u64,
     progress_total: u64,
     upload_id: &str,
     channel: &Channel<UploadProgress>,
     speed_limit: Arc<AtomicI64>,
     cancel: Arc<AtomicBool>,
+    session: &Option<String>,
+    git_token: &Option<String>,
 ) -> Result<(), String> {
     let mut last = String::new();
-    for attempt in 0..3 {
+    for attempt in 0..4 {
         if cancel.load(Ordering::Relaxed) {
             return Err("cancelled".to_string());
         }
+        let ticket = match validate_blob_with_retry(
+            token, base, owner, dataset, sha, total, session, git_token,
+        )
+        .await?
+        {
+            Some(ticket) => ticket,
+            None => return Ok(()), // blob already exists remotely
+        };
         match upload_blob_once(
-            client, ticket, token, file_path, total, progress_base, progress_total, upload_id, channel,
-            speed_limit.clone(), cancel.clone(),
+            client, &ticket, token, file_path, total, progress_base, progress_total, upload_id,
+            channel, speed_limit.clone(), cancel.clone(),
         )
         .await
         {
             Ok(()) => return Ok(()),
             Err(error) => {
                 last = error;
-                if !is_transient(&last) || attempt == 2 {
+                if last == "cancelled" || !is_transient(&last) || attempt == 3 {
                     break;
                 }
-                tokio::time::sleep(Duration::from_millis(900 * (attempt as u64 + 1))).await;
+                // Force fresh authentication if the network path changed.
+                clear_auth_cache();
+                clear_login_cache();
+                tokio::time::sleep(Duration::from_millis(800 * (attempt as u64 + 1))).await;
             }
         }
     }
