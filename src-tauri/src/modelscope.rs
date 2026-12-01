@@ -324,6 +324,42 @@ async fn compute_sha256(path: &str) -> Result<String, String> {
     .map_err(|e| e.to_string())?
 }
 
+/// Returns the cached SHA-256 when path, size and modified time are unchanged.
+/// Otherwise hashes the file once and remembers the result for retries.
+async fn hash_for_file(path: &str, cache: &HashCache) -> Result<String, String> {
+    let meta = tokio::fs::metadata(path)
+        .await
+        .map_err(|e| format!("Could not read {}: {}", path, e))?;
+    let size = meta.len();
+    let modified = meta
+        .modified()
+        .ok()
+        .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
+        .map(|duration| duration.as_secs() as i64)
+        .unwrap_or(0);
+
+    if let Ok(cache) = cache.lock() {
+        if let Some(entry) = cache.get(path) {
+            if entry.size == size && entry.modified == modified && !entry.sha256.is_empty() {
+                return Ok(entry.sha256.clone());
+            }
+        }
+    }
+
+    let sha = compute_sha256(path).await?;
+    if let Ok(mut cache) = cache.lock() {
+        cache.insert(
+            path.to_string(),
+            HashEntry {
+                size,
+                modified,
+                sha256: sha.clone(),
+            },
+        );
+    }
+    Ok(sha)
+}
+
 #[derive(Clone)]
 struct UploadTicket {
     href: String,
