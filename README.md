@@ -11,7 +11,7 @@
 
 ## Screenshots
 
-Every screen is available in **dark** and **light** themes.
+Every screen is available in **dark** and **light** themes. Dashboard, datasets, transfer logs, bandwidth, settings and live-transfer captures were refreshed from the maximized v3.3.3 window while a transfer was in progress; the sign-in, setup, success, drag and update-banner images show the same UI from an earlier session.
 
 ### Sign in
 
@@ -59,6 +59,8 @@ Every screen is available in **dark** and **light** themes.
 
 ![Update available banner](docs/screenshots/17-update-banner-dark.png)
 
+**Full-size captures:** [Sign in (dark)](docs/screenshots/01-login-dark.png) · [Sign in (light)](docs/screenshots/02-login-light.png) · [Dashboard (dark)](docs/screenshots/03-dashboard-dark.png) · [Dashboard (light)](docs/screenshots/04-dashboard-light.png) · [Pre-upload scan (dark)](docs/screenshots/05-setup-dark.png) · [Pre-upload scan (light)](docs/screenshots/06-setup-light.png) · [Datasets (dark)](docs/screenshots/07-datasets-dark.png) · [Datasets (light)](docs/screenshots/08-datasets-light.png) · [Transfer logs](docs/screenshots/09-transfer-logs-dark.png) · [Bandwidth](docs/screenshots/10-bandwidth-dark.png) · [Settings (dark)](docs/screenshots/11-settings-dark.png) · [Settings (light)](docs/screenshots/12-settings-light.png) · [Success](docs/screenshots/13-success-dark.png) · [Drag & drop](docs/screenshots/14-drag-dark.png) · [Live transfer](docs/screenshots/15-live-transfer-dark.png) · [Uploads activity](docs/screenshots/16-uploads-activity-dark.png) · [Update banner](docs/screenshots/17-update-banner-dark.png)
+
 ---
 
 | | |
@@ -78,6 +80,10 @@ Every screen is available in **dark** and **light** themes.
 - Token sign-in with a real connection test: `GET /openapi/v1/users/me` with `Authorization: Bearer <token>`.
 - Token is stored in the Tauri app-data directory and restored on launch; privacy mode hides it in the UI.
 - Use a **Write-permission SDK token**. Read-only tokens cannot upload, and admin/fine-grained tokens may lack repository write scope. Get one at `{site}/my/myaccesstoken`.
+
+### Window and tray
+- The app opens maximized on every launch and reopens maximized from the system tray.
+- The close button hides it to the tray by default so transfers keep running; change this in Settings → Privacy & preferences.
 
 ### Pre-upload scan
 Before any dataset is created or blob is streamed, the setup dialog shows:
@@ -116,6 +122,10 @@ A **3 GB per-commit size cap** splits batches further so no single commit become
 - Per-file progress, speed, uploaded/total size and ETA, applied at most once per second.
 - A shared one-second speed sample drives the Total Speed card and the Live transfer graph, so both numbers match.
 - Theme-aware: the speed card adapts to both dark and light mode.
+
+### Bandwidth control
+- Presets for Unlimited, 5 MB/s and 10 MB/s, plus a custom MB/s field that accepts decimals such as **22.5**.
+- Fractional values are stored with KB/s precision and enforced inside the Rust upload worker.
 
 ### Datasets and cloud sync
 - **Sync** fetches every dataset on the signed-in ModelScope account and shows real file count and total size.
@@ -198,7 +208,7 @@ The web UI preview (`npm run dev`) renders the complete interface; real authenti
 
 ## Local data
 
-Stored in the Tauri app-data directory:
+Stored in the Tauri app-data directory (`%APPDATA%\com.modelscope.datasetuploader.desktop`):
 
 | File | Contents |
 | --- | --- |
