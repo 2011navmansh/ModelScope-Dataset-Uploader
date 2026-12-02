@@ -5,16 +5,28 @@ mod models;
 mod persistence;
 mod updates;
 
-use tauri::Manager;
+use tauri::{
+    menu::{Menu, MenuItem},
+    tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
+    Manager,
+};
 
 use commands::{
     add_account, cancel_upload, clear_checkpoint, clear_history, create_dataset, dataset_stats,
     expand_paths, file_info, get_accounts, get_checkpoints, get_datasets, get_history, get_settings,
-    inspect_dataset, list_account_datasets, save_datasets,
-    plan_upload, record_dataset, record_history, remove_account, remove_history, save_settings,
-    upload_batch, upload_file, validate_token, AppState,
+    inspect_dataset, list_account_datasets, save_datasets, plan_upload, record_dataset,
+    record_history, remove_account, remove_history, save_settings, upload_batch, upload_file,
+    validate_token, AppState,
 };
 use updates::{app_version, check_for_update, download_and_install_update};
+
+fn show_main_window(app: &tauri::AppHandle) {
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.maximize();
+        let _ = window.show();
+        let _ = window.set_focus();
+    }
+}
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -54,10 +66,54 @@ pub fn run() {
             record_dataset
         ])
         .setup(|app| {
-            updates::reset_data_on_version_change(app.handle());
+            updates::record_app_version(app.handle());
+
             if let Some(window) = app.get_webview_window("main") {
+                let _ = window.maximize();
                 let _ = window.show();
+                let handle = app.handle().clone();
+                window.on_window_event(move |event| {
+                    if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                        if persistence::load_settings(&handle).close_to_tray {
+                            api.prevent_close();
+                            if let Some(window) = handle.get_webview_window("main") {
+                                let _ = window.hide();
+                            }
+                        }
+                    }
+                });
             }
+
+            let show_item = MenuItem::with_id(app, "show", "Show window", true, None::<&str>)?;
+            let quit_item = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
+            let menu = Menu::with_items(app, &[&show_item, &quit_item])?;
+            let icon = app.default_window_icon().cloned();
+
+            let mut builder = TrayIconBuilder::new()
+                .tooltip("ModelScope Dataset Uploader")
+                .menu(&menu)
+                .show_menu_on_left_click(false)
+                .on_menu_event(|app, event| match event.id().as_ref() {
+                    "show" => show_main_window(app),
+                    "quit" => app.exit(0),
+                    _ => {}
+                })
+                .on_tray_icon_event(|tray, event| {
+                    if let TrayIconEvent::Click {
+                        button: MouseButton::Left,
+                        button_state: MouseButtonState::Up,
+                        ..
+                    } = event
+                    {
+                        show_main_window(tray.app_handle());
+                    }
+                });
+            if let Some(icon) = icon {
+                builder = builder.icon(icon);
+            }
+            let tray = builder.build(app)?;
+            app.manage(tray);
+
             Ok(())
         })
         .run(tauri::generate_context!())

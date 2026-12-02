@@ -34,29 +34,52 @@ import {
 const DEFAULT_SETTINGS: Settings = {
   RunAtStartup: false,
   MinimizeToTray: false,
-  CloseToTray: false,
+  CloseToTray: true,
   SpeedLimitEnabled: false,
   SpeedLimitKBps: 1024,
   Site: "https://www.modelscope.ai",
   CommitCooldownSeconds: 6,
 };
 
+const PROGRESS_INTERVAL_MS = 1000;
+const SPEED_SAMPLE_MS = 1000;
+const SPEED_SAMPLES = 40;
+
 let activeId: string | null = null;
 let pendingIds: string[] = [];
-let progressFrame = 0;
+let progressTimer = 0;
+let lastProgressAt = 0;
+let speedTimer = 0;
 let pendingProgress: UploadProgressPayload | null = null;
 let initialized = false;
 
-/** Coalesces progress events into at most one React update per paint. */
+/** Applies upload telemetry at most once per second, never per animation frame. */
 function scheduleProgress(payload: UploadProgressPayload) {
   pendingProgress = payload;
-  if (progressFrame) return;
-  progressFrame = requestAnimationFrame(() => {
-    progressFrame = 0;
+  if (progressTimer) return;
+  const wait = Math.max(0, PROGRESS_INTERVAL_MS - (Date.now() - lastProgressAt));
+  progressTimer = window.setTimeout(() => {
+    progressTimer = 0;
+    lastProgressAt = Date.now();
     const value = pendingProgress;
     pendingProgress = null;
     if (value) useStore.getState().applyProgress(value);
-  });
+  }, wait);
+}
+
+/** One global speed sample per second, shared by every speed display and graph. */
+function startSpeedSampler() {
+  if (speedTimer) return;
+  const sample = () => {
+    const state = useStore.getState();
+    const bytesPerSecond = state.uploads
+      .filter((item) => item.status === "uploading")
+      .reduce((sum, item) => sum + item.bytesPerSecond, 0);
+    const speedHistory = [...state.speedHistory.slice(-(SPEED_SAMPLES - 1)), bytesPerSecond];
+    useStore.setState({ displaySpeed: bytesPerSecond, speedHistory });
+  };
+  sample();
+  speedTimer = window.setInterval(sample, SPEED_SAMPLE_MS);
 }
 
 function newId(): string {
@@ -154,6 +177,9 @@ interface AppState {
   loginStatus: string;
   /** Sampled once per second; shared by the speed cards so both match. */
   displaySpeed: number;
+  /** Last 40 one-second speed samples, in bytes per second. */
+  speedHistory: number[];
+  appVersion: string;
   setupFiles: SetupFile[] | null;
   existingDataset: DatasetLookup | null;
   checkingDataset: boolean;
@@ -241,6 +267,8 @@ export const useStore = create<AppState>((set, get) => ({
   signingIn: false,
   loginStatus: "Enter a ModelScope SDK token to connect your account.",
   displaySpeed: 0,
+  speedHistory: new Array<number>(SPEED_SAMPLES).fill(0),
+  appVersion: "3.3.3",
   setupFiles: null,
   existingDataset: null,
   checkingDataset: false,
@@ -273,12 +301,7 @@ export const useStore = create<AppState>((set, get) => ({
         api.getCheckpoints(),
         api.appVersion(),
       ]);
-      // A version change is a fresh install: drop UI preferences too.
-      if (localStorage.getItem("msdu.version") !== appVersion) {
-        localStorage.removeItem("msdu.theme");
-        localStorage.removeItem("msdu.privacy");
-        localStorage.setItem("msdu.version", appVersion);
-      }
+      localStorage.setItem("msdu.version", appVersion);
       const storedTheme = localStorage.getItem("msdu.theme") as "dark" | "light" | null;
       const normalizedDatasets = datasets.map((dataset) => {
         const clean = dataset.Url.replace(/\/$/, "");
@@ -293,6 +316,7 @@ export const useStore = create<AppState>((set, get) => ({
         history,
         datasets: normalizedDatasets,
         checkpoints,
+        appVersion,
         theme: storedTheme === "light" ? "light" : "dark",
         privacyMode: localStorage.getItem("msdu.privacy") !== "off",
       });
@@ -323,6 +347,8 @@ export const useStore = create<AppState>((set, get) => ({
     } catch (error) {
       get().addToast("Could not load local data", errorMessage(error));
     }
+
+    startSpeedSampler();
 
     if (isTauri()) {
       await listen<{ paths: string[] }>("msdu-open-files", (event) => {

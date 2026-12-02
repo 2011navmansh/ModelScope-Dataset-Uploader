@@ -8,8 +8,8 @@ use tauri::{AppHandle, Manager};
 
 const RELEASES_API: &str =
     "https://api.github.com/repos/2011navmansh/ModelScope-Dataset-Uploader/releases/latest";
-/// User-facing version shown in the UI (GitHub tag is `v2`).
-pub const DISPLAY_VERSION: &str = "3.0.0";
+/// User-facing version shown in the UI.
+pub const DISPLAY_VERSION: &str = "3.3.3";
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -194,8 +194,8 @@ pub async fn check_for_update(app: AppHandle) -> Result<UpdateInfo, String> {
         installed.installed_at.clone()
     };
 
-    // Compare against the release we actually installed, not the compiled
-    // version — a `v2` tag can still be built from a binary that reports 1.0.0.
+    // Compare against the release we actually installed, not just the compiled
+    // version — a tag can lag behind the version reported by the binary.
     let baseline = if installed.version.is_empty() {
         current.clone()
     } else {
@@ -246,29 +246,13 @@ pub fn app_version() -> String {
     DISPLAY_VERSION.to_string()
 }
 
-/// Every version change starts clean: saved tokens, settings, transfer
-/// history, datasets and batch checkpoints are removed before the new build
-/// is used. The updater's own state is kept so it does not re-offer the same
-/// release.
-pub fn reset_data_on_version_change(app: &AppHandle) {
+/// Records the running version without touching user data, so saved tokens,
+/// settings and transfer history survive every update.
+pub fn record_app_version(app: &AppHandle) {
     let dir = data_dir(app);
     let marker = dir.join("app_version.txt");
-    let current = env!("CARGO_PKG_VERSION");
-    let previous = fs::read_to_string(&marker).ok();
-    if previous.as_deref() == Some(current) {
-        return;
-    }
-    for name in [
-        "accounts.json",
-        "settings.json",
-        "uploads.json",
-        "datasets.json",
-        "checkpoints.json",
-        "hashes.json",
-    ] {
-        let _ = fs::remove_file(dir.join(name));
-    }
-    let _ = fs::write(&marker, current);
+    let _ = fs::create_dir_all(&dir);
+    let _ = fs::write(marker, env!("CARGO_PKG_VERSION"));
 }
 
 fn powershell_quote(value: &str) -> String {
@@ -302,18 +286,8 @@ pub async fn download_and_install_update(app: AppHandle, info: UpdateInfo) -> Re
     let installer = folder.join(&info.asset_name);
     fs::write(&installer, &bytes).map_err(|e| e.to_string())?;
 
-    // Wipe local auth/data before the new version is launched. Keep the
-    // updater state so it does not immediately offer this release again.
-    for name in [
-        "accounts.json",
-        "settings.json",
-        "uploads.json",
-        "datasets.json",
-        "checkpoints.json",
-        "hashes.json",
-    ] {
-        let _ = fs::remove_file(data_dir(&app).join(name));
-    }
+    // Keep the updater state so it does not immediately offer this release
+    // again. User data in AppData is intentionally left untouched.
 
     save_installed(
         &app,
@@ -329,6 +303,14 @@ pub async fn download_and_install_update(app: AppHandle, info: UpdateInfo) -> Re
     let app_name = "ModelScope Dataset Uploader";
     let exe_name = format!("{}.exe", app_name);
     let mut candidates: Vec<PathBuf> = Vec::new();
+    if let Ok(current) = std::env::current_exe() {
+        candidates.push(current);
+    }
+    for variable in ["ProgramFiles", "ProgramFiles(x86)"] {
+        if let Some(root) = std::env::var_os(variable) {
+            candidates.push(PathBuf::from(root).join(app_name).join(&exe_name));
+        }
+    }
     if let Some(local) = std::env::var_os("LOCALAPPDATA") {
         candidates.push(
             PathBuf::from(local)
@@ -336,14 +318,6 @@ pub async fn download_and_install_update(app: AppHandle, info: UpdateInfo) -> Re
                 .join(app_name)
                 .join(&exe_name),
         );
-    }
-    for variable in ["ProgramFiles", "ProgramFiles(x86)"] {
-        if let Some(root) = std::env::var_os(variable) {
-            candidates.push(PathBuf::from(root).join(app_name).join(&exe_name));
-        }
-    }
-    if let Ok(current) = std::env::current_exe() {
-        candidates.push(current);
     }
     let paths = candidates
         .iter()
@@ -356,7 +330,7 @@ pub async fn download_and_install_update(app: AppHandle, info: UpdateInfo) -> Re
         "$ErrorActionPreference = 'SilentlyContinue'\n\
          $targetPid = {}\n\
          for ($i = 0; $i -lt 240; $i++) {{ if (-not (Get-Process -Id $targetPid -ErrorAction SilentlyContinue)) {{ break }}; Start-Sleep -Milliseconds 250 }}\n\
-         Start-Process -FilePath '{}' -ArgumentList '/S' -Wait\n\
+         Start-Process -FilePath '{}' -ArgumentList '/S' -Verb RunAs -Wait\n\
          foreach ($candidate in @({})) {{ if (Test-Path $candidate) {{ Start-Process -FilePath $candidate; break }} }}\n",
         std::process::id(),
         powershell_quote(&installer.to_string_lossy()),

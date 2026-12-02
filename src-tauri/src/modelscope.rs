@@ -25,7 +25,7 @@ use crate::models::{
 type HashCache = Arc<Mutex<HashMap<String, HashEntry>>>;
 
 const CHUNK_SIZE: usize = 64 * 1024;
-const PROGRESS_INTERVAL: f64 = 0.05;
+const PROGRESS_INTERVAL: f64 = 1.0;
 const LFS_FORCE_THRESHOLD: u64 = 64 * 1024;
 
 /// Suffixes the official SDK treats as LFS objects for datasets.

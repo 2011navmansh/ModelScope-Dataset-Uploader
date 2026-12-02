@@ -33,15 +33,15 @@ pub struct AppSettings {
     #[serde(rename = "SpeedLimitEnabled", default)]
     pub speed_limit_enabled: bool,
     #[serde(rename = "SpeedLimitKBps", default = "default_speed_limit")]
-    pub speed_limit_kbps: u64,
+    pub speed_limit_kbps: f64,
     #[serde(rename = "Site", default = "default_site")]
     pub site: String,
     #[serde(rename = "CommitCooldownSeconds", default = "default_cooldown")]
     pub commit_cooldown_seconds: u64,
 }
 
-fn default_speed_limit() -> u64 {
-    1024
+fn default_speed_limit() -> f64 {
+    1024.0
 }
 
 fn default_cooldown() -> u64 {
@@ -57,7 +57,7 @@ impl Default for AppSettings {
         Self {
             run_at_startup: false,
             minimize_to_tray: false,
-            close_to_tray: false,
+            close_to_tray: true,
             speed_limit_enabled: false,
             speed_limit_kbps: default_speed_limit(),
             site: default_site(),
@@ -68,8 +68,8 @@ impl Default for AppSettings {
 
 impl AppSettings {
     pub fn effective_speed_limit(&self) -> i64 {
-        if self.speed_limit_enabled {
-            (self.speed_limit_kbps.saturating_mul(1024)) as i64
+        if self.speed_limit_enabled && self.speed_limit_kbps.is_finite() && self.speed_limit_kbps > 0.0 {
+            (self.speed_limit_kbps * 1024.0).round() as i64
         } else {
             0
         }

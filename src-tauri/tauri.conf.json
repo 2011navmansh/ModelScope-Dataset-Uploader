@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "ModelScope Dataset Uploader",
-  "version": "3.0.0",
+  "version": "3.3.3",
   "identifier": "com.modelscope.datasetuploader.desktop",
   "build": {
     "beforeDevCommand": "npm run dev",
@@ -19,6 +19,7 @@
         "minWidth": 1120,
         "minHeight": 700,
         "center": true,
+        "maximized": true,
         "resizable": true,
         "decorations": false,
         "transparent": false,
@@ -38,6 +39,14 @@
       "icons/128x128.png",
       "icons/128x128@2x.png",
       "icons/icon.ico"
-    ]
+    ],
+    "windows": {
+      "wix": {
+        "upgradeCode": "493e95f6-cd5b-5c3a-b208-e9cb5adc96ae"
+      },
+      "nsis": {
+        "installMode": "perMachine"
+      }
+    }
   }
 }

@@ -17,6 +17,7 @@ import { useStore } from "../store";
 import { formatDate, secureToken } from "../lib/format";
 import { SITES } from "../types";
 import { Button, Card, Toggle } from "./ui";
+import { CustomSpeedInput } from "./CustomSpeedInput";
 
 export function SettingsView() {
   const session = useStore((state) => state.session);
@@ -31,6 +32,7 @@ export function SettingsView() {
   const updateError = useStore((state) => state.updateError);
   const checkForUpdate = useStore((state) => state.checkForUpdate);
   const installUpdate = useStore((state) => state.installUpdate);
+  const appVersion = useStore((state) => state.appVersion);
   const site = session?.site ?? settings.Site;
 
   return (
@@ -127,6 +129,26 @@ export function SettingsView() {
 
           <div className="mt-2 flex items-center justify-between rounded-lg border border-line bg-canvas px-3 py-2.5">
             <div>
+              <p className="text-[11px] font-medium text-ink">Custom speed limit</p>
+              <p className="mt-0.5 text-[10px] text-muted">Any MB/s value, decimals supported</p>
+            </div>
+            <CustomSpeedInput className="h-8 w-24" />
+          </div>
+
+          <div className="mt-2 flex items-center justify-between rounded-lg border border-line bg-canvas px-3 py-2.5">
+            <div>
+              <p className="text-[11px] font-medium text-ink">Close to tray</p>
+              <p className="mt-0.5 text-[10px] text-muted">Keep uploads running when the window is closed</p>
+            </div>
+            <Toggle
+              on={settings.CloseToTray}
+              onChange={() => void saveSettings({ CloseToTray: !settings.CloseToTray })}
+              label="Close to tray"
+            />
+          </div>
+
+          <div className="mt-2 flex items-center justify-between rounded-lg border border-line bg-canvas px-3 py-2.5">
+            <div>
               <p className="text-[11px] font-medium text-ink">Commit cooldown</p>
               <p className="mt-0.5 text-[10px] text-muted">Pause between batch commits · protects against E1021</p>
             </div>
@@ -164,7 +186,7 @@ export function SettingsView() {
             <p className="mt-0.5 font-mono text-[10px] text-muted">
               {update?.available
                 ? `v${update.currentVersion} → v${update.version} available on GitHub`
-                : `v${update?.currentVersion ?? "1.0.0"} · up to date`}
+                 : `v${update?.currentVersion ?? appVersion} · up to date`}
             </p>
             {update && (
               <p className="mt-1 font-mono text-[10px] text-faint">
@@ -197,7 +219,7 @@ export function SettingsView() {
           <div className="min-w-0 flex-1">
             <p className="text-[13px] font-semibold text-ink">ModelScope Dataset Uploader</p>
             <p className="mt-0.5 text-[11px] text-muted">
-              Developed by <span className="font-medium text-accent">Navmansh sen</span> · v1.0.0 · Tauri 2 + React
+              Developed by <span className="font-medium text-accent">Navmansh sen</span> · v{appVersion} · Tauri 2 + React
             </p>
           </div>
           <span className="rounded-full border border-line bg-canvas px-2.5 py-1 font-mono text-[10px] text-faint">

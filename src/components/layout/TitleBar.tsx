@@ -21,6 +21,7 @@ export function TitleBar() {
   const privacyMode = useStore((state) => state.privacyMode);
   const togglePrivacy = useStore((state) => state.togglePrivacy);
   const site = useStore((state) => state.session?.site ?? state.settings.Site);
+  const appVersion = useStore((state) => state.appVersion);
   const [maximized, setMaximized] = useState(false);
 
   useEffect(() => {
@@ -58,7 +59,7 @@ export function TitleBar() {
           Dataset Uploader
         </span>
         <span data-tauri-drag-region className="ml-1 rounded border border-line px-1.5 py-0.5 font-mono text-[9px] text-faint">
-          1.0
+          {appVersion}
         </span>
       </div>
 

@@ -4,7 +4,7 @@
 >
 > Drop files, review a pre-upload plan, pick a license, and watch live speed, progress and ETA — while the upload engine keeps commits safely below ModelScope's rate limit.
 
-[![Version](https://img.shields.io/badge/version-3.0.0-blue.svg)](https://github.com/2011navmansh/ModelScope-Dataset-Uploader/releases)
+[![Version](https://img.shields.io/badge/version-3.3.3-blue.svg)](https://github.com/2011navmansh/ModelScope-Dataset-Uploader/releases)
 [![Platform](https://img.shields.io/badge/platform-Windows%2010%2F11%20x64-lightgrey.svg)](https://github.com/2011navmansh/ModelScope-Dataset-Uploader/releases)
 [![Stack](https://img.shields.io/badge/stack-Tauri%202%20%C2%B7%20Rust%20%C2%B7%20React%2018-0a3a6b.svg)](#architecture)
 [![License](https://img.shields.io/badge/credit-Navmansh%20sen-green.svg)](#credits)
@@ -64,7 +64,7 @@ Every screen is available in **dark** and **light** themes.
 | | |
 | --- | --- |
 | **Application** | ModelScope Dataset Uploader |
-| **Version** | 3.0.0 |
+| **Version** | 3.3.3 |
 | **Platform** | Windows 10 / 11 (x64), plus a web UI via Vite |
 | **Built with** | Tauri 2 · Rust · React 18 · TypeScript · Tailwind CSS · Framer Motion · Zustand |
 | **Site** | `https://www.modelscope.ai` |
@@ -113,8 +113,8 @@ A **3 GB per-commit size cap** splits batches further so no single commit become
 - SHA-256 cache, 30-minute login-session cache, and inline files that skip hashing/login entirely keep startup fast.
 
 ### Live telemetry
-- Per-file progress, speed, uploaded/total size and ETA, coalesced to one React update per animation frame.
-- A compact Total Speed instrument samples once per second and eases the curve smoothly between samples; the Live transfer card uses the same sampled speed so both numbers match.
+- Per-file progress, speed, uploaded/total size and ETA, applied at most once per second.
+- A shared one-second speed sample drives the Total Speed card and the Live transfer graph, so both numbers match.
 - Theme-aware: the speed card adapts to both dark and light mode.
 
 ### Datasets and cloud sync
@@ -128,7 +128,7 @@ A **3 GB per-commit size cap** splits batches further so no single commit become
 - A small top banner announces a new version with installed and released dates.
 - Clicking it downloads the NSIS installer, closes the app, installs silently and relaunches the new version.
 - Update detection compares the installed release tag and asset timestamp, so the same release is never offered twice.
-- Any version change wipes local auth/data for a clean first run.
+- Updates keep saved accounts, settings, history and datasets in the AppData directory.
 
 ---
 
@@ -146,7 +146,7 @@ Rust / Tauri 2 backend
         ├── commands.rs           command surface, cancellation map, checkpoints
         ├── modelscope.rs         REST client, LFS engine, auth negotiation, E1021 backoff
         ├── persistence.rs        JSON state, hash cache
-        ├── updates.rs            GitHub release check, silent installer, data reset
+        ├── updates.rs            GitHub release check, silent installer, version marker
         └── models.rs             serde contracts
 ```
 
@@ -168,9 +168,11 @@ Rust / Tauri 2 backend
 
 Download the latest installer from [Releases](https://github.com/2011navmansh/ModelScope-Dataset-Uploader/releases):
 
-- `ModelScope Dataset Uploader_3.0.0_x64-setup.exe` — NSIS installer
-- `ModelScope Dataset Uploader_3.0.0_x64_en-US.msi` — MSI installer
+- `ModelScope Dataset Uploader_3.3.3_x64-setup.exe` — NSIS installer
+- `ModelScope Dataset Uploader_3.3.3_x64_en-US.msi` — MSI installer
 - `Portable.zip` — no-install portable build
+
+The NSIS and MSI installers place the application under `C:\Program Files\ModelScope Dataset Uploader` and register uninstall/update information in the Windows registry (HKLM). All user data stays in the AppData directory and is preserved across updates.
 
 From source:
 
@@ -208,7 +210,7 @@ Stored in the Tauri app-data directory:
 | `hashes.json` | Cached SHA-256 values for retry/resume |
 | `update_state.json` / `app_version.txt` | Updater baseline and version marker |
 
-UI-only preferences use `localStorage` keys `msdu.theme` and `msdu.privacy`. On a version change all of the above local data is cleared, so you sign in again.
+UI-only preferences use `localStorage` keys `msdu.theme` and `msdu.privacy`. Updates never clear these files or keys, so you stay signed in after installing a new version.
 
 ---
 

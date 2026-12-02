@@ -2,14 +2,14 @@ import { Gauge, Infinity as InfinityIcon, Wifi } from "lucide-react";
 
 import { useStore } from "../../store";
 import { formatSpeed } from "../../lib/format";
+import { mbpsToKBps, SPEED_PRESETS_MBPS } from "../../lib/speed";
 import { cn } from "../../lib/cn";
 import { Card, Toggle } from "../ui";
+import { CustomSpeedInput } from "../CustomSpeedInput";
 
 const OPTIONS: Array<{ label: string; enabled: boolean; kb: number }> = [
   { label: "Unlimited", enabled: false, kb: 1024 },
-  { label: "5 MB/s", enabled: true, kb: 5 * 1024 },
-  { label: "10 MB/s", enabled: true, kb: 10 * 1024 },
-  { label: "25 MB/s", enabled: true, kb: 25 * 1024 },
+  ...SPEED_PRESETS_MBPS.map((mbps) => ({ label: `${mbps} MB/s`, enabled: true, kb: mbpsToKBps(mbps) })),
 ];
 
 export function BandwidthCard() {
@@ -22,7 +22,7 @@ export function BandwidthCard() {
 
   const selected = (option: (typeof OPTIONS)[number]) =>
     settings.SpeedLimitEnabled === option.enabled &&
-    (!option.enabled || settings.SpeedLimitKBps === option.kb);
+    (!option.enabled || Math.abs(settings.SpeedLimitKBps - option.kb) < 0.01);
 
   return (
     <Card className="p-5">
@@ -53,6 +53,7 @@ export function BandwidthCard() {
             {option.label}
           </button>
         ))}
+        <CustomSpeedInput className="h-9 w-full" />
       </div>
 
       <div className="mt-4 flex items-center justify-between rounded-lg border border-line bg-canvas px-3 py-2.5">

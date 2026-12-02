@@ -2,6 +2,7 @@ import { Gauge, Info, Wifi } from "lucide-react";
 
 import { useStore } from "../store";
 import { formatSpeed } from "../lib/format";
+import { formatSpeedLimitMbps } from "../lib/speed";
 import { BandwidthCard } from "./dashboard/BandwidthCard";
 import { Card } from "./ui";
 
@@ -55,7 +56,7 @@ export function BandwidthView() {
               <span className="text-[11px] text-muted">Configured cap</span>
             </div>
             <span className="font-mono text-[12px] font-semibold tabular text-ink">
-              {settings.SpeedLimitEnabled ? `${settings.SpeedLimitKBps} KB/s` : "Unlimited"}
+              {settings.SpeedLimitEnabled ? `${formatSpeedLimitMbps(settings.SpeedLimitKBps)} MB/s` : "Unlimited"}
             </span>
           </div>
         </Card>

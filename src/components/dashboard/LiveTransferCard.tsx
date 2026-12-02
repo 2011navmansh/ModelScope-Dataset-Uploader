@@ -5,10 +5,12 @@ import { useStore } from "../../store";
 import { formatEta, formatSize, formatSpeed } from "../../lib/format";
 import { cn } from "../../lib/cn";
 import { Card, Progress } from "../ui";
+import { SpeedGraph } from "../SpeedGraph";
 
 export function LiveTransferCard() {
   const uploads = useStore((state) => state.uploads);
   const displaySpeed = useStore((state) => state.displaySpeed);
+  const speedHistory = useStore((state) => state.speedHistory);
   const active = uploads.find((item) => item.status === "uploading");
   const completed = uploads.filter((item) => item.status === "completed").length;
   const percent = active?.progress ?? 0;
@@ -42,17 +44,8 @@ export function LiveTransferCard() {
           <p className="mt-0.5 truncate font-mono text-[10px] text-faint">
             {active.namespace}/{active.datasetName} · {active.license}
           </p>
-          <div className="mt-4 flex h-9 items-end gap-[3px]">
-            {Array.from({ length: 28 }).map((_, index) => (
-              <motion.span
-                key={index}
-                className="w-full rounded-sm bg-accent/70"
-                animate={{
-                  height: `${20 + Math.abs(Math.sin(index * 0.9 + displaySpeed / 1e6)) * 80}%`,
-                }}
-                transition={{ duration: 0.6 }}
-              />
-            ))}
+          <div className="mt-4 h-9 w-full overflow-hidden rounded-md border border-line/60 bg-canvas/40">
+            <SpeedGraph samples={speedHistory} />
           </div>
           <div className="mt-3 flex items-center justify-between font-mono text-[10px] tabular text-muted">
             <span>{Math.round(percent)}%</span>

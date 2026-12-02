@@ -30,6 +30,7 @@ export function LoginScreen() {
   const privacyMode = useStore((state) => state.privacyMode);
   const loginWithToken = useStore((state) => state.loginWithToken);
   const switchAccount = useStore((state) => state.switchAccount);
+  const appVersion = useStore((state) => state.appVersion);
 
   const [token, setToken] = useState("");
   const [site, setSite] = useState(savedSite);
@@ -73,7 +74,7 @@ export function LoginScreen() {
             ))}
           </div>
           <p className="relative mt-10 font-mono text-[10px] text-faint">
-            MODELSCOPE DATASET UPLOADER · NAVMANSH SEN · v1.0.0
+            MODELSCOPE DATASET UPLOADER · NAVMANSH SEN · v{appVersion}
           </p>
         </div>
 
