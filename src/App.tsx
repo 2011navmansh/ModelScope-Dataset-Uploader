@@ -16,6 +16,7 @@ export default function App() {
   const session = useStore((state) => state.session);
   const theme = useStore((state) => state.theme);
   const accentColor = useStore((state) => state.accentColor);
+  const uploads = useStore((state) => state.uploads);
 
   useEffect(() => {
     void initialize();
@@ -27,6 +28,28 @@ export default function App() {
     document.querySelector('meta[name="theme-color"]')?.setAttribute("content", theme === "dark" ? "#09090b" : "#f7f8fa");
     applyAccentColor(accentColor, theme);
   }, [theme, accentColor]);
+
+  useEffect(() => {
+    const blockRefresh = (event: KeyboardEvent) => {
+      const key = event.key.toLowerCase();
+      if (key === "f5" || ((event.ctrlKey || event.metaKey) && key === "r")) {
+        event.preventDefault();
+      }
+    };
+    window.addEventListener("keydown", blockRefresh, true);
+    return () => window.removeEventListener("keydown", blockRefresh, true);
+  }, []);
+
+  useEffect(() => {
+    const busy = uploads.some((item) => ["uploading", "queued", "paused"].includes(item.status));
+    const warnOnUnload = (event: BeforeUnloadEvent) => {
+      if (!busy) return;
+      event.preventDefault();
+      event.returnValue = "";
+    };
+    window.addEventListener("beforeunload", warnOnUnload);
+    return () => window.removeEventListener("beforeunload", warnOnUnload);
+  }, [uploads]);
 
   return (
     <div className="flex h-full w-full flex-col overflow-hidden bg-canvas text-ink">

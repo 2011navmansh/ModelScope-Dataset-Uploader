@@ -94,6 +94,7 @@ The settings screen includes the new **Theme color** picker with eight presets a
 ### Window and tray
 - Opens maximized on every launch and reopens maximized from the system tray.
 - Closing the window hides it to the tray by default so transfers keep running; change this in Settings → Privacy & preferences.
+- **F5** and **Ctrl/Cmd+R** are blocked, and the app warns before unloading while a job is queued, paused or uploading, so an accidental refresh cannot interrupt a transfer.
 
 ### Appearance
 - Light and dark themes, plus a **Theme color** section in Account & settings.
