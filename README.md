@@ -1,65 +1,74 @@
 # ModelScope Dataset Uploader
 
-> **Publish public ModelScope datasets from a fast, focused desktop window.**
+> **Publish public ModelScope datasets from one focused desktop window.**
 >
-> Drop files, review a pre-upload plan, pick a license, and watch live speed, progress and ETA — while the upload engine keeps commits safely below ModelScope's rate limit.
+> Drop files, review the upload plan, pick a license, and watch live speed, progress, ETA and disk usage — while the Rust engine keeps commits safely below ModelScope's rate limit.
 
 [![Version](https://img.shields.io/badge/version-4.12.26-blue.svg)](https://github.com/2011navmansh/ModelScope-Dataset-Uploader/releases)
 [![Platform](https://img.shields.io/badge/platform-Windows%2010%2F11%20x64-lightgrey.svg)](https://github.com/2011navmansh/ModelScope-Dataset-Uploader/releases)
 [![Stack](https://img.shields.io/badge/stack-Tauri%202%20%C2%B7%20Rust%20%C2%B7%20React%2018-0a3a6b.svg)](#architecture)
-[![License](https://img.shields.io/badge/credit-Navmansh%20sen-green.svg)](#credits)
+
+---
 
 ## Screenshots
 
-Every screen is available in **dark** and **light** themes. Dashboard, datasets, transfer logs, bandwidth, settings and live-transfer captures were refreshed from the maximized v4.12.26 window while a transfer was in progress; the sign-in, setup, success, drag and update-banner images show the same UI from an earlier session.
+Every screen is available in **dark** and **light** themes. These captures were taken at **1920 × 1080 (16:9)** while a multi-batch upload was actually in progress at **10.48 MB/s**, so the dashboard, live transfer and uploads activity show real streaming state.
+
+### Dashboard — upload in progress
+
+| Dark | Light |
+| --- | --- |
+| ![Dashboard in dark mode with a live upload](docs/screenshots/01-dashboard-dark.webp) | ![Dashboard in light mode with a live upload](docs/screenshots/02-dashboard-light.webp) |
+
+The dashboard shows the account card, four live metrics (datasets created, total uploaded, total speed and **disk usage**), the drop zone, live transfer telemetry, the uploads queue with copy-link actions, quick settings, bandwidth control and dataset telemetry.
 
 ### Sign in
 
 | Dark | Light |
 | --- | --- |
-| ![Login screen in dark mode](docs/screenshots/01-login-dark.png) | ![Login screen in light mode](docs/screenshots/02-login-light.png) |
-
-### Dashboard
-
-| Dark | Light |
-| --- | --- |
-| ![Dashboard in dark mode](docs/screenshots/03-dashboard-dark.png) | ![Dashboard in light mode](docs/screenshots/04-dashboard-light.png) |
+| ![Login screen in dark mode](docs/screenshots/03-login-dark.webp) | ![Login screen in light mode](docs/screenshots/04-login-light.webp) |
 
 ### Create & upload dialog (pre-upload scan)
 
 | Dark | Light |
 | --- | --- |
-| ![Upload plan dialog in dark mode](docs/screenshots/05-setup-dark.png) | ![Upload plan dialog in light mode](docs/screenshots/06-setup-light.png) |
+| ![Upload plan dialog in dark mode](docs/screenshots/05-setup-dark.webp) | ![Upload plan dialog in light mode](docs/screenshots/06-setup-light.webp) |
 
 ### Datasets
 
 | Dark | Light |
 | --- | --- |
-| ![Datasets list in dark mode](docs/screenshots/07-datasets-dark.png) | ![Datasets list in light mode](docs/screenshots/08-datasets-light.png) |
+| ![Datasets list in dark mode](docs/screenshots/07-datasets-dark.webp) | ![Datasets list in light mode](docs/screenshots/08-datasets-light.webp) |
 
-### Other screens
+### Transfer logs
 
-| Transfer logs | Bandwidth |
+| Dark | Light |
 | --- | --- |
-| ![Transfer logs](docs/screenshots/09-transfer-logs-dark.png) | ![Bandwidth control](docs/screenshots/10-bandwidth-dark.png) |
+| ![Transfer logs in dark mode](docs/screenshots/09-transfer-logs-dark.webp) | ![Transfer logs in light mode](docs/screenshots/10-transfer-logs-light.webp) |
 
-| Account & settings (dark) | Account & settings (light) |
+### Bandwidth
+
+| Dark | Light |
 | --- | --- |
-| ![Settings in dark mode](docs/screenshots/11-settings-dark.png) | ![Settings in light mode](docs/screenshots/12-settings-light.png) |
+| ![Bandwidth control in dark mode](docs/screenshots/11-bandwidth-dark.webp) | ![Bandwidth control in light mode](docs/screenshots/12-bandwidth-light.webp) |
+
+### Account & settings
+
+| Dark | Light |
+| --- | --- |
+| ![Settings in dark mode](docs/screenshots/13-settings-dark.webp) | ![Settings in light mode](docs/screenshots/14-settings-light.webp) |
+
+The settings screen includes the new **Theme color** picker with eight presets and a custom hex field, plus the 1-second commit cooldown default.
 
 ### Moments
 
-| Success | Drag & drop |
+| Upload complete | Drag & drop |
 | --- | --- |
-| ![Upload complete overlay](docs/screenshots/13-success-dark.png) | ![Drag and drop overlay](docs/screenshots/14-drag-dark.png) |
+| ![Upload complete overlay](docs/screenshots/15-success-dark.webp) | ![Drag and drop overlay](docs/screenshots/16-drag-dark.webp) |
 
-| Live transfer | Uploads activity |
-| --- | --- |
-| ![Live transfer card](docs/screenshots/15-live-transfer-dark.png) | ![Uploads activity table](docs/screenshots/16-uploads-activity-dark.png) |
-
-![Update available banner](docs/screenshots/17-update-banner-dark.png)
-
-**Full-size captures:** [Sign in (dark)](docs/screenshots/01-login-dark.png) · [Sign in (light)](docs/screenshots/02-login-light.png) · [Dashboard (dark)](docs/screenshots/03-dashboard-dark.png) · [Dashboard (light)](docs/screenshots/04-dashboard-light.png) · [Pre-upload scan (dark)](docs/screenshots/05-setup-dark.png) · [Pre-upload scan (light)](docs/screenshots/06-setup-light.png) · [Datasets (dark)](docs/screenshots/07-datasets-dark.png) · [Datasets (light)](docs/screenshots/08-datasets-light.png) · [Transfer logs](docs/screenshots/09-transfer-logs-dark.png) · [Bandwidth](docs/screenshots/10-bandwidth-dark.png) · [Settings (dark)](docs/screenshots/11-settings-dark.png) · [Settings (light)](docs/screenshots/12-settings-light.png) · [Success](docs/screenshots/13-success-dark.png) · [Drag & drop](docs/screenshots/14-drag-dark.png) · [Live transfer](docs/screenshots/15-live-transfer-dark.png) · [Uploads activity](docs/screenshots/16-uploads-activity-dark.png) · [Update banner](docs/screenshots/17-update-banner-dark.png)
+| Update available |
+| --- |
+| ![Update available banner](docs/screenshots/17-update-banner-dark.webp) |
 
 ---
 
@@ -78,27 +87,26 @@ Every screen is available in **dark** and **light** themes. Dashboard, datasets,
 
 ### Authentication
 - Token sign-in with a real connection test: `GET /openapi/v1/users/me` with `Authorization: Bearer <token>`.
-- Token is stored in the Tauri app-data directory and restored on launch; privacy mode hides it in the UI.
+- The token is stored in the Tauri app-data directory and restored on launch; privacy mode hides it in the UI.
 - Use a **Write-permission SDK token**. Read-only tokens cannot upload, and admin/fine-grained tokens may lack repository write scope. Get one at `{site}/my/settings/token`.
+- The login-screen "Get your ModelScope Access Token here" link, the Settings "Manage SDK tokens" link and the account card link all open that token page.
 
 ### Window and tray
-- The app opens maximized on every launch and reopens maximized from the system tray.
-- The close button hides it to the tray by default so transfers keep running; change this in Settings → Privacy & preferences.
+- Opens maximized on every launch and reopens maximized from the system tray.
+- Closing the window hides it to the tray by default so transfers keep running; change this in Settings → Privacy & preferences.
 
 ### Appearance
-- Light and dark themes, plus a **Theme color** setting in Account & settings. Pick one of eight presets (default blue included) or any custom hex color; buttons, highlights, charts and badges recolor instantly and the choice is stored locally.
-
-### Live dashboard
-- The **Disk usage** card replaces the old Active / queued count. It shows the drive that holds the active upload's source files, the read throughput produced there by the uploader, and that drive's capacity used / free space.
-- Read usage and the sparkline refresh once per second, on the same cadence as speed and ETA. When the queue advances from a job on drive C to a job on drive D, the card switches to D and starts a fresh history.
+- Light and dark themes, plus a **Theme color** section in Account & settings.
+- Eight presets (default blue, purple, pink, red, orange, green, cyan and the built-in default) or any custom hex color.
+- The accent choice is applied instantly to buttons, highlights, charts, badges and links, and is stored in browser localStorage.
 
 ### Pre-upload scan
-Before any dataset is created or blob is streamed, the setup dialog shows:
+Before any dataset is created or a blob is streamed, the setup dialog shows:
 - **Total files** and **total size**
 - **Files per commit** and the number of planned commits
 - Cooldown, E1021 protection and checkpoint-resume note
 
-Pasting the name of an existing dataset looks it up on ModelScope, auto-detects its license, and adds files to that dataset instead of creating a duplicate.
+Pasting the name of an existing dataset looks it up on ModelScope, auto-detects its license and adds files to that dataset instead of creating a duplicate.
 
 ### Adaptive batch commits
 The engine groups files so a normal upload needs about five commits:
@@ -111,13 +119,13 @@ The engine groups files so a normal upload needs about five commits:
 | 101–500 | `ceil(n / 5)` |
 | > 500 | 200–400 |
 
-A **3 GB per-commit size cap** splits batches further so no single commit becomes too large or times out. Every batch is uploaded with one multi-action commit request instead of `upload_file` per file. The Python reference script uses `HubApi.upload_folder` with staged symlinks and `allow_patterns` for the same behaviour.
+A **3 GB per-commit size cap** splits batches further so no single commit becomes too large or times out. Every batch is uploaded with one multi-action commit request instead of `upload_file` per file.
 
 ### Rate-limit protection and resume
-- Configurable cooldown between commits (default 1 s, adjustable in Settings).
+- Configurable cooldown between commits (**default 1 s**, adjustable in Settings).
 - HTTP 429 / `E1021` → pause 60 s and retry the current batch without losing progress; repeated hits back off further.
 - `checkpoints.json` records committed batches; interrupted uploads resume cleanly and never re-commit finished batches.
-- Blob retries re-validate to get a fresh presigned URL, so pausing or changing VPN/proxy/DNS does not strand an upload with a stale URL.
+- The **Resume N batch(es)** button continues uncommitted batches, and **Forget** discards local checkpoints.
 
 ### Large-file engine
 - SHA-256 + Git-LFS batch presigning and streaming blob PUT for binary/large files.
@@ -125,59 +133,21 @@ A **3 GB per-commit size cap** splits batches further so no single commit become
 - The SDK token is never sent to the external presigned storage host.
 - SHA-256 cache, 30-minute login-session cache, and inline files that skip hashing/login entirely keep startup fast.
 
-### Live telemetry
-- Per-file progress, speed, uploaded/total size and ETA, applied at most once per second.
-- A shared one-second speed sample drives the Total Speed card and the Live transfer graph, so both numbers match.
-- Theme-aware: the speed card adapts to both dark and light mode.
+### Live dashboard
+- **Disk usage** replaces the old Active / queued counter. It shows the drive holding the active upload's source files (for example `C:`), the read throughput produced there by the uploader, and that drive's used / free capacity.
+- Read speed, sparkline and capacity note refresh **once per second**, on the same cadence as speed and ETA. When the queue advances from a job on drive C to a job on drive D, the card switches to D and starts a fresh history.
+- **Live transfer** shows real-time speed graph, progress, ETA and size for the active job.
+- **Uploads activity** lists every job with status, progress, speed, ETA, pause/resume/cancel/retry/remove actions and a **Copy dataset link** button on each row.
+- **Copy last link** in quick settings resolves the dataset URL from the upload queue first (the first commit's dataset), then saved datasets, then transfer history.
 
 ### Bandwidth control
-- Presets for Unlimited, 5 MB/s and 10 MB/s, plus a custom MB/s field that accepts decimals such as **22.5**.
-- Fractional values are stored with KB/s precision and enforced inside the Rust upload worker.
+- Unlimited mode or 5 / 10 MB/s presets, plus any custom MB/s value with decimals.
+- The cap is enforced between chunks inside the Rust upload worker; changes apply without restarting a transfer.
 
-### Datasets and cloud sync
-- **Sync** fetches every dataset on the signed-in ModelScope account and shows real file count and total size.
-- Generated files — `.gitattributes`, `README.md`, `.gitignore`, `.gitmodules`, `.gitkeep` — are excluded from every count and size.
-- Completion state with success animation, dataset URL, one-click copy, open in browser and upload-another actions.
-- Queue controls: pause, resume, retry, cancel, remove and clear; local transfer history.
-
-### Auto-updater
-- Checks GitHub releases on launch and from Settings → Software updates.
-- A small top banner announces a new version with installed and released dates.
-- Clicking it downloads the NSIS installer, closes the app, installs silently and relaunches the new version.
-- Update detection compares the installed release tag and asset timestamp, so the same release is never offered twice.
-- Updates keep saved accounts, settings, history and datasets in the AppData directory.
-
----
-
-## Architecture
-
-```text
-React 18 + TypeScript + Vite
-        ├── Zustand store         UI state, queue, orchestration, sampled telemetry
-        ├── Tailwind CSS          semantic design tokens, light/dark themes
-        ├── Framer Motion         modal, overlays, toasts, success motion
-        └── Tauri invoke/Channel  typed commands + streamed progress
-                    │
-Rust / Tauri 2 backend
-        ├── batching.rs           pre-upload scan and batch-size rules (unit-tested)
-        ├── commands.rs           command surface, cancellation map, checkpoints
-        ├── modelscope.rs         REST client, LFS engine, auth negotiation, E1021 backoff
-        ├── persistence.rs        JSON state, hash cache
-        ├── updates.rs            GitHub release check, silent installer, version marker
-        └── models.rs             serde contracts
-```
-
-### ModelScope endpoints used
-
-| Purpose | Request |
-| --- | --- |
-| Validate token / username | `GET /openapi/v1/users/me` |
-| Create public dataset | `POST /openapi/v1/datasets` (legacy fallback `POST /api/v1/datasets`) |
-| List account datasets | `GET /openapi/v1/datasets?owner=…` |
-| Dataset files / sizes | `GET /api/v1/datasets/{id}/repo/tree` |
-| Presign blob | `POST …/info/lfs/objects/batch` |
-| Stream blob | `PUT <presigned href>` |
-| Commit files | `POST …/commit/master` (one request per batch) |
+### Updates
+- Checks the GitHub releases feed for a newer version or a replaced installer asset.
+- The in-app banner offers **Update now**, downloads the NSIS installer, waits for the app to exit, installs silently and relaunches the app.
+- User data (token, settings, history, checkpoints) is preserved across updates.
 
 ---
 
@@ -189,33 +159,47 @@ Download the latest installer from [Releases](https://github.com/2011navmansh/Mo
 - `ModelScope Dataset Uploader_4.12.26_x64_en-US.msi` — MSI installer
 - `Portable.zip` — no-install portable build
 
-The NSIS and MSI installers place the application under `C:\Program Files\ModelScope Dataset Uploader` and register uninstall/update information in the Windows registry (HKLM). All user data stays in the AppData directory and is preserved across updates.
+The NSIS and MSI installers place the application under `C:\Program Files\ModelScope Dataset Uploader` and register uninstall/update information in the Windows registry (HKLM). All user data stays in the AppData directory and is preserved across updates. The portable build only needs the WebView2 Runtime (preinstalled on Windows 11 and most Windows 10 installs).
 
 From source:
 
 ```powershell
 npm install
 npm run build          # TypeScript + Vite production bundle
+npm run typecheck      # TypeScript only
 npm run tauri dev      # desktop app in development mode
 npm run tauri:build    # installers + portable copy (recommended)
 ```
 
-`npm run tauri:build` also prepares:
-
-```text
-src-tauri/target/release/bundle/Portable/          (exe + README)
-src-tauri/target/release/bundle/Portable.zip
-```
-
-The frontend assets are embedded in the exe, so only the executable and its README are needed to run portable. Windows 10/11 with WebView2 Runtime (preinstalled on modern Windows) is required.
-
-The web UI preview (`npm run dev`) renders the complete interface; real authentication, uploads and cloud sync require the Tauri backend.
+The screenshot capture setup is development-only: `src/main.tsx` exposes the Zustand store as `window.__msduStore` in Vite dev mode so the UI can be rendered with sample telemetry while a transfer is simulated.
 
 ---
 
-## Local data
+## Architecture
 
-Stored in the Tauri app-data directory (`%APPDATA%\com.modelscope.datasetuploader.desktop`):
+| Layer | Role |
+| --- | --- |
+| `src-tauri/src/lib.rs` | Tauri app, command registration and window setup |
+| `src-tauri/src/modelscope.rs` | Login, dataset creation, LFS presigning, blob streaming and commits |
+| `src-tauri/src/batching.rs` | Adaptive file grouping and 3 GB split logic |
+| `src-tauri/src/disk_usage.rs` | Per-drive read counters, 1 s sampler and disk capacity query |
+| `src-tauri/src/persistence.rs` | JSON storage for accounts, settings, history, datasets and checkpoints |
+| `src-tauri/src/updates.rs` | GitHub release check and silent installer flow |
+| `src/store.ts` | Zustand state, upload queue, speed sampler and disk sampler |
+| `src/components/` | Dashboard, views, overlays and reusable UI |
+
+### Network flow
+
+| Step | Request |
+| --- | --- |
+| Validate token | `GET /openapi/v1/users/me` |
+| Create dataset | `POST /api/v1/datasets` |
+| Login session | `POST /api/v1/login` |
+| Presign blobs | Git-LFS batch API |
+| Stream blob | `PUT <presigned href>` |
+| Commit files | `POST …/commit/master` (one request per batch) |
+
+### Local data
 
 | File | Contents |
 | --- | --- |
@@ -223,16 +207,16 @@ Stored in the Tauri app-data directory (`%APPDATA%\com.modelscope.datasetuploade
 | `settings.json` | Site, speed limit, cooldown and tray/startup flags |
 | `datasets.json` | Datasets shown in the Datasets view |
 | `uploads.json` | Transfer history |
-| `checkpoints.json` | Committed batch indices and their files |
-| `hashes.json` | Cached SHA-256 values for retry/resume |
-| `update_state.json` / `app_version.txt` | Updater baseline and version marker |
+| `checkpoints.json` | Committed and pending batches per dataset |
+| `hashes.json` | Cached SHA-256 values |
+| `update_state.json` | Installed release signature and install date |
 
-UI-only preferences use `localStorage` keys `msdu.theme` and `msdu.privacy`. Updates never clear these files or keys, so you stay signed in after installing a new version.
+Theme, privacy and accent color are UI preferences stored in browser localStorage.
 
 ---
 
 ## Credits
 
-**Developed by Navmansh sen.**
+Developed by **Navmansh sen**. Built with Tauri 2, Rust and React.
 
-ModelScope Dataset Uploader — publish datasets with confidence.
+Site: `https://www.modelscope.ai`
