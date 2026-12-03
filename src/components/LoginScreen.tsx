@@ -43,7 +43,7 @@ export function LoginScreen() {
   if (session) return null;
 
   const submit = () => void loginWithToken(token, site);
-  const tokenPage = `${site.replace(/\/$/, "")}/my/myaccesstoken`;
+  const tokenPage = `${site.replace(/\/$/, "")}/my/settings/token`;
 
   return (
     <div className="flex min-h-0 flex-1 items-center justify-center overflow-y-auto bg-canvas px-8 py-8">

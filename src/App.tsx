@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 
 import { useStore } from "./store";
+import { applyAccentColor } from "./lib/theme";
 import { TitleBar } from "./components/layout/TitleBar";
 import { AppShell } from "./components/layout/AppShell";
 import { LoginScreen } from "./components/LoginScreen";
@@ -14,6 +15,7 @@ export default function App() {
   const initialize = useStore((state) => state.initialize);
   const session = useStore((state) => state.session);
   const theme = useStore((state) => state.theme);
+  const accentColor = useStore((state) => state.accentColor);
 
   useEffect(() => {
     void initialize();
@@ -23,7 +25,8 @@ export default function App() {
     document.documentElement.classList.toggle("dark", theme === "dark");
     document.documentElement.style.colorScheme = theme;
     document.querySelector('meta[name="theme-color"]')?.setAttribute("content", theme === "dark" ? "#09090b" : "#f7f8fa");
-  }, [theme]);
+    applyAccentColor(accentColor, theme);
+  }, [theme, accentColor]);
 
   return (
     <div className="flex h-full w-full flex-col overflow-hidden bg-canvas text-ink">

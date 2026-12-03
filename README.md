@@ -4,14 +4,14 @@
 >
 > Drop files, review a pre-upload plan, pick a license, and watch live speed, progress and ETA — while the upload engine keeps commits safely below ModelScope's rate limit.
 
-[![Version](https://img.shields.io/badge/version-3.12.26-blue.svg)](https://github.com/2011navmansh/ModelScope-Dataset-Uploader/releases)
+[![Version](https://img.shields.io/badge/version-4.12.26-blue.svg)](https://github.com/2011navmansh/ModelScope-Dataset-Uploader/releases)
 [![Platform](https://img.shields.io/badge/platform-Windows%2010%2F11%20x64-lightgrey.svg)](https://github.com/2011navmansh/ModelScope-Dataset-Uploader/releases)
 [![Stack](https://img.shields.io/badge/stack-Tauri%202%20%C2%B7%20Rust%20%C2%B7%20React%2018-0a3a6b.svg)](#architecture)
 [![License](https://img.shields.io/badge/credit-Navmansh%20sen-green.svg)](#credits)
 
 ## Screenshots
 
-Every screen is available in **dark** and **light** themes. Dashboard, datasets, transfer logs, bandwidth, settings and live-transfer captures were refreshed from the maximized v3.12.26 window while a transfer was in progress; the sign-in, setup, success, drag and update-banner images show the same UI from an earlier session.
+Every screen is available in **dark** and **light** themes. Dashboard, datasets, transfer logs, bandwidth, settings and live-transfer captures were refreshed from the maximized v4.12.26 window while a transfer was in progress; the sign-in, setup, success, drag and update-banner images show the same UI from an earlier session.
 
 ### Sign in
 
@@ -66,7 +66,7 @@ Every screen is available in **dark** and **light** themes. Dashboard, datasets,
 | | |
 | --- | --- |
 | **Application** | ModelScope Dataset Uploader |
-| **Version** | 3.12.26 |
+| **Version** | 4.12.26 |
 | **Platform** | Windows 10 / 11 (x64), plus a web UI via Vite |
 | **Built with** | Tauri 2 · Rust · React 18 · TypeScript · Tailwind CSS · Framer Motion · Zustand |
 | **Site** | `https://www.modelscope.ai` |
@@ -79,11 +79,14 @@ Every screen is available in **dark** and **light** themes. Dashboard, datasets,
 ### Authentication
 - Token sign-in with a real connection test: `GET /openapi/v1/users/me` with `Authorization: Bearer <token>`.
 - Token is stored in the Tauri app-data directory and restored on launch; privacy mode hides it in the UI.
-- Use a **Write-permission SDK token**. Read-only tokens cannot upload, and admin/fine-grained tokens may lack repository write scope. Get one at `{site}/my/myaccesstoken`.
+- Use a **Write-permission SDK token**. Read-only tokens cannot upload, and admin/fine-grained tokens may lack repository write scope. Get one at `{site}/my/settings/token`.
 
 ### Window and tray
 - The app opens maximized on every launch and reopens maximized from the system tray.
 - The close button hides it to the tray by default so transfers keep running; change this in Settings → Privacy & preferences.
+
+### Appearance
+- Light and dark themes, plus a **Theme color** setting in Account & settings. Pick one of eight presets (default blue included) or any custom hex color; buttons, highlights, charts and badges recolor instantly and the choice is stored locally.
 
 ### Live dashboard
 - The **Disk usage** card replaces the old Active / queued count. It shows the drive that holds the active upload's source files, the read throughput produced there by the uploader, and that drive's capacity used / free space.
@@ -111,7 +114,7 @@ The engine groups files so a normal upload needs about five commits:
 A **3 GB per-commit size cap** splits batches further so no single commit becomes too large or times out. Every batch is uploaded with one multi-action commit request instead of `upload_file` per file. The Python reference script uses `HubApi.upload_folder` with staged symlinks and `allow_patterns` for the same behaviour.
 
 ### Rate-limit protection and resume
-- Configurable cooldown between commits (default 6 s, adjustable in Settings).
+- Configurable cooldown between commits (default 1 s, adjustable in Settings).
 - HTTP 429 / `E1021` → pause 60 s and retry the current batch without losing progress; repeated hits back off further.
 - `checkpoints.json` records committed batches; interrupted uploads resume cleanly and never re-commit finished batches.
 - Blob retries re-validate to get a fresh presigned URL, so pausing or changing VPN/proxy/DNS does not strand an upload with a stale URL.
@@ -182,8 +185,8 @@ Rust / Tauri 2 backend
 
 Download the latest installer from [Releases](https://github.com/2011navmansh/ModelScope-Dataset-Uploader/releases):
 
-- `ModelScope Dataset Uploader_3.12.26_x64-setup.exe` — NSIS installer
-- `ModelScope Dataset Uploader_3.12.26_x64_en-US.msi` — MSI installer
+- `ModelScope Dataset Uploader_4.12.26_x64-setup.exe` — NSIS installer
+- `ModelScope Dataset Uploader_4.12.26_x64_en-US.msi` — MSI installer
 - `Portable.zip` — no-install portable build
 
 The NSIS and MSI installers place the application under `C:\Program Files\ModelScope Dataset Uploader` and register uninstall/update information in the Windows registry (HKLM). All user data stays in the AppData directory and is preserved across updates.

@@ -1,7 +1,6 @@
 import { useMemo } from "react";
 import {
   Copy,
-  ExternalLink,
   FileArchive,
   FileImage,
   FileText,
@@ -16,7 +15,7 @@ import { useStore } from "../../store";
 import { formatEta, formatSize, formatSpeed } from "../../lib/format";
 import { cn } from "../../lib/cn";
 import type { UploadFilter, UploadItem } from "../../types";
-import { Button, Card, IconButton, Progress, StatusBadge } from "../ui";
+import { Card, IconButton, Progress, StatusBadge } from "../ui";
 
 const FILTERS: Array<{ key: UploadFilter; label: string }> = [
   { key: "all", label: "All" },
@@ -33,7 +32,6 @@ function fileIcon(name: string) {
 
 function RowActions({ upload }: { upload: UploadItem }) {
   const copyLink = useStore((state) => state.copyLink);
-  const openLink = useStore((state) => state.openLink);
   const pauseUpload = useStore((state) => state.pauseUpload);
   const resumeUpload = useStore((state) => state.resumeUpload);
   const retryUpload = useStore((state) => state.retryUpload);
@@ -45,19 +43,8 @@ function RowActions({ upload }: { upload: UploadItem }) {
 
   return (
     <div className="flex items-center justify-end gap-1.5">
-      {upload.status === "completed" && (
-        <Button
-          variant="secondary"
-          size="sm"
-          className="h-7 border-accent/25 bg-accent-soft/40 px-2.5 text-[11px] text-accent hover:bg-accent-soft"
-          onClick={() => void copyLink(upload.datasetUrl)}
-        >
-          <Copy className="h-3 w-3" />
-          Copy link
-        </Button>
-      )}
-      <IconButton title="Open dataset" onClick={() => void openLink(upload.datasetUrl)}>
-        <ExternalLink className="h-3.5 w-3.5" />
+      <IconButton title="Copy dataset link" onClick={() => void copyLink(upload.datasetUrl)}>
+        <Copy className="h-3.5 w-3.5" />
       </IconButton>
       {active && (
         <IconButton title="Pause upload" onClick={() => pauseUpload(upload.id)}>

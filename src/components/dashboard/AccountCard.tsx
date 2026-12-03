@@ -25,7 +25,7 @@ export function AccountCard() {
         </div>
         <button
           type="button"
-          onClick={() => void openUrl(`${site.replace(/\/$/, "")}/my/myaccesstoken`).catch(() => undefined)}
+          onClick={() => void openUrl(`${site.replace(/\/$/, "")}/my/settings/token`).catch(() => undefined)}
           className="rounded p-1 text-faint transition-colors hover:text-accent"
           aria-label="Open ModelScope token settings"
         >

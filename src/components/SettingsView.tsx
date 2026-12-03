@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import {
   CheckCircle2,
@@ -7,6 +8,7 @@ import {
   KeyRound,
   Loader2,
   LogOut,
+  Palette,
   RefreshCw,
   ShieldCheck,
 } from "lucide-react";
@@ -14,10 +16,83 @@ import {
 import { BrandMark } from "./layout/Brand";
 
 import { useStore } from "../store";
+import { cn } from "../lib/cn";
 import { formatDate, secureToken } from "../lib/format";
+import { normalizeHex, THEME_PRESETS } from "../lib/theme";
 import { SITES } from "../types";
 import { Button, Card, Toggle } from "./ui";
 import { CustomSpeedInput } from "./CustomSpeedInput";
+
+function AccentColorSettings() {
+  const accentColor = useStore((state) => state.accentColor);
+  const setAccentColor = useStore((state) => state.setAccentColor);
+  const [draft, setDraft] = useState(accentColor);
+
+  useEffect(() => setDraft(accentColor), [accentColor]);
+
+  const pickerValue = normalizeHex(draft) ?? "#3B82F6";
+
+  return (
+    <Card className="p-5 lg:col-span-2">
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <h3 className="text-[13px] font-semibold text-ink">Theme color</h3>
+          <p className="mt-0.5 text-[11px] text-muted">Pick a preset or set any custom accent color</p>
+        </div>
+        <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-raised text-muted">
+          <Palette className="h-4 w-4" />
+        </div>
+      </div>
+
+      <div className="mt-4 flex flex-wrap gap-2">
+        {THEME_PRESETS.map((preset) => (
+          <button
+            key={preset.label}
+            type="button"
+            onClick={() => setAccentColor(preset.value)}
+            className={cn(
+              "inline-flex items-center gap-2 rounded-lg border px-2.5 py-1.5 text-[11px] font-medium transition-colors",
+              accentColor === preset.value
+                ? "border-accent/50 bg-accent-soft/70 text-accent"
+                : "border-line bg-canvas text-muted hover:text-ink",
+            )}
+          >
+            <span
+              className="h-3 w-3 rounded-full border border-black/10"
+              style={{ background: preset.value || "linear-gradient(135deg, #60a5fa, #2563eb)" }}
+            />
+            {preset.label}
+          </button>
+        ))}
+      </div>
+
+      <div className="mt-4 flex flex-wrap items-center gap-2 rounded-lg border border-line bg-canvas px-3 py-2.5">
+        <span className="text-[11px] font-medium text-ink">Custom color</span>
+        <input
+          type="color"
+          value={pickerValue}
+          onChange={(event) => setAccentColor(event.target.value.toUpperCase())}
+          className="h-8 w-10 cursor-pointer rounded border border-line bg-transparent p-0.5"
+          aria-label="Custom accent color"
+        />
+        <input
+          value={draft}
+          onChange={(event) => {
+            const value = event.target.value;
+            setDraft(value);
+            const hex = normalizeHex(value);
+            if (hex) setAccentColor(hex);
+          }}
+          onBlur={() => setDraft(accentColor)}
+          placeholder="#3B82F6"
+          className="h-8 w-24 rounded-lg border border-line bg-panel px-2 font-mono text-[11px] text-ink focus:border-accent/60 focus:outline-none"
+          aria-label="Accent color hex"
+        />
+        <span className="text-[10px] text-muted">Applied instantly across the app</span>
+      </div>
+    </Card>
+  );
+}
 
 export function SettingsView() {
   const session = useStore((state) => state.session);
@@ -85,7 +160,7 @@ export function SettingsView() {
           <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
             <button
               type="button"
-              onClick={() => void openUrl(`${site.replace(/\/$/, "")}/my/myaccesstoken`).catch(() => undefined)}
+              onClick={() => void openUrl(`${site.replace(/\/$/, "")}/my/settings/token`).catch(() => undefined)}
               className="inline-flex items-center gap-1 text-[11px] text-accent hover:underline"
             >
               <ExternalLink className="h-3 w-3" /> Manage SDK tokens
@@ -157,7 +232,7 @@ export function SettingsView() {
                 type="number"
                 min={0}
                 max={60}
-                value={settings.CommitCooldownSeconds ?? 6}
+                value={settings.CommitCooldownSeconds ?? 1}
                 onChange={(event) =>
                   void saveSettings({
                     CommitCooldownSeconds: Math.max(0, Math.min(60, Number(event.target.value) || 0)),
@@ -176,6 +251,8 @@ export function SettingsView() {
             </p>
           </div>
         </Card>
+
+        <AccentColorSettings />
 
         <Card className="flex flex-wrap items-center gap-4 px-5 py-4 lg:col-span-2">
           <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] border border-accent/25 bg-accent-soft/60 text-accent">

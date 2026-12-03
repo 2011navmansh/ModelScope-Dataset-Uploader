@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 
 import { useStore } from "../store";
 import { cn } from "../lib/cn";
+import { datasetLink } from "../lib/format";
 import { Card, Toggle } from "./ui";
 
 interface Tile {
@@ -20,7 +21,17 @@ export function QuickSettings() {
   const openFilePicker = useStore((state) => state.openFilePicker);
   const openFolderPicker = useStore((state) => state.openFolderPicker);
   const datasets = useStore((state) => state.datasets);
+  const uploads = useStore((state) => state.uploads);
+  const history = useStore((state) => state.history);
   const copyLink = useStore((state) => state.copyLink);
+
+  const firstEntry = history[0];
+  const datasetUrl =
+    uploads[0]?.datasetUrl ||
+    datasets[0]?.Url ||
+    (firstEntry
+      ? datasetLink(firstEntry.Namespace, firstEntry.DatasetName, firstEntry.Site)
+      : "");
 
   const tiles: Tile[] = [
     {
@@ -50,11 +61,11 @@ export function QuickSettings() {
     {
       key: "copy",
       title: "Copy last link",
-      subtitle: datasets[0] ? datasets[0].Url : "No dataset yet",
+      subtitle: datasetUrl || "No dataset yet",
       icon: <Link2 size={17} />,
       on: false,
       action: () => {
-        if (datasets[0]) void copyLink(datasets[0].Url);
+        if (datasetUrl) void copyLink(datasetUrl);
       },
     },
   ];

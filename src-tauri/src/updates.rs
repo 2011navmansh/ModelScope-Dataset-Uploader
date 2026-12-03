@@ -9,7 +9,7 @@ use tauri::{AppHandle, Manager};
 const RELEASES_API: &str =
     "https://api.github.com/repos/2011navmansh/ModelScope-Dataset-Uploader/releases/latest";
 /// User-facing version shown in the UI.
-pub const DISPLAY_VERSION: &str = "3.12.26";
+pub const DISPLAY_VERSION: &str = "4.12.26";
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

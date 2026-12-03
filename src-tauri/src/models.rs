@@ -45,7 +45,7 @@ fn default_speed_limit() -> f64 {
 }
 
 fn default_cooldown() -> u64 {
-    6
+    1
 }
 
 pub fn default_site() -> String {

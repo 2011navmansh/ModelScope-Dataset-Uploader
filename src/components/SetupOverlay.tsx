@@ -29,7 +29,7 @@ function iconFor(name: string) {
 export function SetupOverlay() {
   const files = useStore((state) => state.setupFiles);
   const plan = useStore((state) => state.uploadPlan);
-  const cooldown = useStore((state) => state.settings.CommitCooldownSeconds ?? 6);
+  const cooldown = useStore((state) => state.settings.CommitCooldownSeconds ?? 1);
   const name = useStore((state) => state.setupName);
   const license = useStore((state) => state.setupLicense);
   const creating = useStore((state) => state.creatingDataset);

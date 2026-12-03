@@ -39,7 +39,7 @@ const DEFAULT_SETTINGS: Settings = {
   SpeedLimitEnabled: false,
   SpeedLimitKBps: 1024,
   Site: "https://www.modelscope.ai",
-  CommitCooldownSeconds: 6,
+  CommitCooldownSeconds: 1,
 };
 
 const PROGRESS_INTERVAL_MS = 1000;
@@ -207,6 +207,7 @@ interface AppState {
   view: ViewId;
   filter: UploadFilter;
   theme: "dark" | "light";
+  accentColor: string;
   privacyMode: boolean;
   searchQuery: string;
   dragging: boolean;
@@ -241,6 +242,7 @@ interface AppState {
   setSearchQuery: (query: string) => void;
   setFilter: (filter: UploadFilter) => void;
   setTheme: (theme: "dark" | "light") => void;
+  setAccentColor: (color: string) => void;
   togglePrivacy: () => void;
 
   loginWithToken: (token: string, site: string) => Promise<void>;
@@ -300,6 +302,7 @@ export const useStore = create<AppState>((set, get) => ({
   view: "uploader",
   filter: "all",
   theme: "dark",
+  accentColor: localStorage.getItem("msdu.accent") ?? "",
   privacyMode: localStorage.getItem("msdu.privacy") !== "off",
   searchQuery: "",
   dragging: false,
@@ -309,7 +312,7 @@ export const useStore = create<AppState>((set, get) => ({
   speedHistory: new Array<number>(SPEED_SAMPLES).fill(0),
   diskUsage: null,
   diskReadHistory: new Array<number>(DISK_SAMPLES).fill(0),
-  appVersion: "3.12.26",
+  appVersion: "4.12.26",
   setupFiles: null,
   existingDataset: null,
   checkingDataset: false,
@@ -422,6 +425,10 @@ export const useStore = create<AppState>((set, get) => ({
   setTheme: (theme) => {
     localStorage.setItem("msdu.theme", theme);
     set({ theme });
+  },
+  setAccentColor: (accentColor) => {
+    localStorage.setItem("msdu.accent", accentColor);
+    set({ accentColor });
   },
   togglePrivacy: () => {
     const privacyMode = !get().privacyMode;
