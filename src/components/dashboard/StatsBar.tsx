@@ -1,35 +1,13 @@
 import { motion } from "framer-motion";
-import { Database, HardDrive, Layers3 } from "lucide-react";
+import { Database, HardDrive } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 
 import { useStore } from "../../store";
 import { formatSize } from "../../lib/format";
 import { Card } from "../ui";
+import { DiskUsageCard } from "./DiskUsageCard";
+import { Sparkline } from "./Sparkline";
 import { TotalSpeedCard } from "./TotalSpeedCard";
-
-function Sparkline({ points, tone = "accent" }: { points: number[]; tone?: "accent" | "muted" }) {
-  const max = Math.max(...points, 1);
-  const min = Math.min(...points, 0);
-  const path = points
-    .map((value, index) => {
-      const x = (index / (points.length - 1)) * 76;
-      const y = 24 - ((value - min) / (max - min || 1)) * 20;
-      return `${index === 0 ? "M" : "L"}${x.toFixed(1)} ${y.toFixed(1)}`;
-    })
-    .join(" ");
-  return (
-    <svg viewBox="0 0 76 28" className="h-7 w-[76px]" aria-hidden="true">
-      <path
-        d={path}
-        fill="none"
-        stroke={tone === "accent" ? "rgb(var(--accent))" : "rgb(var(--faint))"}
-        strokeWidth="1.6"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </svg>
-  );
-}
 
 interface Metric {
   label: string;
@@ -42,12 +20,9 @@ interface Metric {
 
 export function StatsBar() {
   const history = useStore((state) => state.history);
-  const uploads = useStore((state) => state.uploads);
   const datasets = useStore((state) => state.datasets);
 
   const completed = history.filter((entry) => entry.Status === 2);
-  const active = uploads.filter((item) => item.status === "uploading");
-  const queued = uploads.filter((item) => ["queued", "paused"].includes(item.status));
   const uploadedBytes = completed.reduce((total, entry) => total + entry.FileSizeBytes, 0);
 
   const metrics: Metric[] = [
@@ -64,14 +39,6 @@ export function StatsBar() {
       note: "All completed transfers",
       icon: HardDrive,
       points: [3, 5, 4, 7, 8, 7, 11],
-      tone: "muted",
-    },
-    {
-      label: "Active / queued",
-      value: `${active.length} / ${queued.length}`,
-      note: "In the upload queue",
-      icon: Layers3,
-      points: [4, 3, 5, 4, 6, 5, 7],
       tone: "muted",
     },
   ];
@@ -105,7 +72,7 @@ export function StatsBar() {
 
   return (
     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-      {metrics.slice(0, 2).map((metric, index) => renderMetric(metric, index))}
+      {metrics.map((metric, index) => renderMetric(metric, index))}
       <motion.div
         key="total-speed"
         initial={{ opacity: 0, y: 8 }}
@@ -114,7 +81,14 @@ export function StatsBar() {
       >
         <TotalSpeedCard />
       </motion.div>
-      {metrics.slice(2).map((metric, index) => renderMetric(metric, index + 2))}
+      <motion.div
+        key="disk-usage"
+        initial={{ opacity: 0, y: 8 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ delay: 0.12, duration: 0.28 }}
+      >
+        <DiskUsageCard />
+      </motion.div>
     </div>
   );
 }

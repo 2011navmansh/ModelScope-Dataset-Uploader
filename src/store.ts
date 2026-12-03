@@ -14,6 +14,7 @@ import {
   type AuthSession,
   type BatchFile,
   type DatasetLookup,
+  type DiskUsage,
   type HistoryEntry,
   type SavedAccount,
   type SavedDataset,
@@ -44,12 +45,16 @@ const DEFAULT_SETTINGS: Settings = {
 const PROGRESS_INTERVAL_MS = 1000;
 const SPEED_SAMPLE_MS = 1000;
 const SPEED_SAMPLES = 40;
+const DISK_SAMPLE_MS = 1000;
+const DISK_SAMPLES = 40;
 
 let activeId: string | null = null;
 let pendingIds: string[] = [];
 let progressTimer = 0;
 let lastProgressAt = 0;
 let speedTimer = 0;
+let diskTimer = 0;
+let sampledDrive = "";
 let pendingProgress: UploadProgressPayload | null = null;
 let initialized = false;
 
@@ -78,8 +83,40 @@ function startSpeedSampler() {
     const speedHistory = [...state.speedHistory.slice(-(SPEED_SAMPLES - 1)), bytesPerSecond];
     useStore.setState({ displaySpeed: bytesPerSecond, speedHistory });
   };
-  sample();
-  speedTimer = window.setInterval(sample, SPEED_SAMPLE_MS);
+    sample();
+    speedTimer = window.setInterval(sample, SPEED_SAMPLE_MS);
+}
+
+function startDiskSampler() {
+  if (diskTimer) return;
+  const emptyHistory = () => new Array<number>(DISK_SAMPLES).fill(0);
+  const sample = async () => {
+    const active = useStore.getState().uploads.find((item) => item.status === "uploading");
+    if (!active) {
+      if (sampledDrive || useStore.getState().diskUsage) {
+        sampledDrive = "";
+        useStore.setState({ diskUsage: null, diskReadHistory: emptyHistory() });
+      }
+      return;
+    }
+    const paths = active.batchFiles?.length
+      ? active.batchFiles.map((file) => file.path)
+      : [active.filePath];
+    try {
+      const usage = await api.diskUsage(paths);
+      const state = useStore.getState();
+      const history =
+        usage.drive === sampledDrive
+          ? [...state.diskReadHistory.slice(-(DISK_SAMPLES - 1)), usage.readBytesPerSecond]
+          : [...emptyHistory().slice(0, -1), usage.readBytesPerSecond];
+      sampledDrive = usage.drive;
+      useStore.setState({ diskUsage: usage, diskReadHistory: history });
+    } catch {
+      return;
+    }
+  };
+  void sample();
+  diskTimer = window.setInterval(() => void sample(), DISK_SAMPLE_MS);
 }
 
 function newId(): string {
@@ -179,6 +216,8 @@ interface AppState {
   displaySpeed: number;
   /** Last 40 one-second speed samples, in bytes per second. */
   speedHistory: number[];
+  diskUsage: DiskUsage | null;
+  diskReadHistory: number[];
   appVersion: string;
   setupFiles: SetupFile[] | null;
   existingDataset: DatasetLookup | null;
@@ -268,7 +307,9 @@ export const useStore = create<AppState>((set, get) => ({
   loginStatus: "Enter a ModelScope SDK token to connect your account.",
   displaySpeed: 0,
   speedHistory: new Array<number>(SPEED_SAMPLES).fill(0),
-  appVersion: "3.3.3",
+  diskUsage: null,
+  diskReadHistory: new Array<number>(DISK_SAMPLES).fill(0),
+  appVersion: "3.12.26",
   setupFiles: null,
   existingDataset: null,
   checkingDataset: false,
@@ -349,6 +390,7 @@ export const useStore = create<AppState>((set, get) => ({
     }
 
     startSpeedSampler();
+    startDiskSampler();
 
     if (isTauri()) {
       await listen<{ paths: string[] }>("msdu-open-files", (event) => {

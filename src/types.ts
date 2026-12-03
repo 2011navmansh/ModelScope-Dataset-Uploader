@@ -91,6 +91,16 @@ export interface DatasetStats {
   totalBytes: number;
 }
 
+export interface DiskUsage {
+  drive: string;
+  readBytesPerSecond: number;
+  totalReadBytes: number;
+  totalBytes: number;
+  freeBytes: number;
+  usedBytes: number;
+  usedPercent: number;
+}
+
 export interface CloudDataset {
   id: string;
   name: string;

@@ -316,6 +316,7 @@ async fn compute_sha256(path: &str) -> Result<String, String> {
             if read == 0 {
                 break;
             }
+            crate::disk_usage::record_read(&path, read);
             hasher.update(&buffer[..read]);
         }
         Ok(format!("{:x}", hasher.finalize()))
@@ -787,6 +788,7 @@ async fn upload_blob_once(
     let (tx, rx) = tokio::sync::mpsc::channel::<Result<Vec<u8>, std::io::Error>>(4);
     let progress = channel.clone();
     let id = upload_id.to_string();
+    let read_path = file_path.to_string();
     let cancel_task = cancel.clone();
     let limit_task = speed_limit.clone();
 
@@ -820,6 +822,7 @@ async fn upload_blob_once(
                 }
             };
             buffer.truncate(read);
+            crate::disk_usage::record_read(&read_path, read);
 
             let limit = limit_task.load(Ordering::Relaxed);
             if limit > 0 {
@@ -1196,6 +1199,7 @@ pub async fn upload_file(
         let bytes = tokio::fs::read(file_path)
             .await
             .map_err(|e| format!("Could not read {}: {}", file_name, e))?;
+        crate::disk_usage::record_read(file_path, bytes.len());
         for progress in [20.0, 60.0, 95.0] {
             emit(&channel, &id, progress, 0.0, total, 0.0, false);
         }
@@ -1347,6 +1351,7 @@ pub async fn upload_batch(
                     let bytes = tokio::fs::read(&file.path)
                         .await
                         .map_err(|e| format!("Could not read {}: {}", file.name, e))?;
+                    crate::disk_usage::record_read(&file.path, bytes.len());
                     json!({
                         "action": "create",
                         "path": file.name,
@@ -1363,6 +1368,7 @@ pub async fn upload_batch(
             let bytes = tokio::fs::read(&file.path)
                 .await
                 .map_err(|e| format!("Could not read {}: {}", file.name, e))?;
+            crate::disk_usage::record_read(&file.path, bytes.len());
             json!({
                 "action": "create",
                 "path": file.name,

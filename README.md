@@ -4,14 +4,14 @@
 >
 > Drop files, review a pre-upload plan, pick a license, and watch live speed, progress and ETA — while the upload engine keeps commits safely below ModelScope's rate limit.
 
-[![Version](https://img.shields.io/badge/version-3.3.3-blue.svg)](https://github.com/2011navmansh/ModelScope-Dataset-Uploader/releases)
+[![Version](https://img.shields.io/badge/version-3.12.26-blue.svg)](https://github.com/2011navmansh/ModelScope-Dataset-Uploader/releases)
 [![Platform](https://img.shields.io/badge/platform-Windows%2010%2F11%20x64-lightgrey.svg)](https://github.com/2011navmansh/ModelScope-Dataset-Uploader/releases)
 [![Stack](https://img.shields.io/badge/stack-Tauri%202%20%C2%B7%20Rust%20%C2%B7%20React%2018-0a3a6b.svg)](#architecture)
 [![License](https://img.shields.io/badge/credit-Navmansh%20sen-green.svg)](#credits)
 
 ## Screenshots
 
-Every screen is available in **dark** and **light** themes. Dashboard, datasets, transfer logs, bandwidth, settings and live-transfer captures were refreshed from the maximized v3.3.3 window while a transfer was in progress; the sign-in, setup, success, drag and update-banner images show the same UI from an earlier session.
+Every screen is available in **dark** and **light** themes. Dashboard, datasets, transfer logs, bandwidth, settings and live-transfer captures were refreshed from the maximized v3.12.26 window while a transfer was in progress; the sign-in, setup, success, drag and update-banner images show the same UI from an earlier session.
 
 ### Sign in
 
@@ -66,7 +66,7 @@ Every screen is available in **dark** and **light** themes. Dashboard, datasets,
 | | |
 | --- | --- |
 | **Application** | ModelScope Dataset Uploader |
-| **Version** | 3.3.3 |
+| **Version** | 3.12.26 |
 | **Platform** | Windows 10 / 11 (x64), plus a web UI via Vite |
 | **Built with** | Tauri 2 · Rust · React 18 · TypeScript · Tailwind CSS · Framer Motion · Zustand |
 | **Site** | `https://www.modelscope.ai` |
@@ -84,6 +84,10 @@ Every screen is available in **dark** and **light** themes. Dashboard, datasets,
 ### Window and tray
 - The app opens maximized on every launch and reopens maximized from the system tray.
 - The close button hides it to the tray by default so transfers keep running; change this in Settings → Privacy & preferences.
+
+### Live dashboard
+- The **Disk usage** card replaces the old Active / queued count. It shows the drive that holds the active upload's source files, the read throughput produced there by the uploader, and that drive's capacity used / free space.
+- Read usage and the sparkline refresh once per second, on the same cadence as speed and ETA. When the queue advances from a job on drive C to a job on drive D, the card switches to D and starts a fresh history.
 
 ### Pre-upload scan
 Before any dataset is created or blob is streamed, the setup dialog shows:
@@ -178,8 +182,8 @@ Rust / Tauri 2 backend
 
 Download the latest installer from [Releases](https://github.com/2011navmansh/ModelScope-Dataset-Uploader/releases):
 
-- `ModelScope Dataset Uploader_3.3.3_x64-setup.exe` — NSIS installer
-- `ModelScope Dataset Uploader_3.3.3_x64_en-US.msi` — MSI installer
+- `ModelScope Dataset Uploader_3.12.26_x64-setup.exe` — NSIS installer
+- `ModelScope Dataset Uploader_3.12.26_x64_en-US.msi` — MSI installer
 - `Portable.zip` — no-install portable build
 
 The NSIS and MSI installers place the application under `C:\Program Files\ModelScope Dataset Uploader` and register uninstall/update information in the Windows registry (HKLM). All user data stays in the AppData directory and is preserved across updates.

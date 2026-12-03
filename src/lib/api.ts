@@ -5,6 +5,7 @@ import type {
   CloudDataset,
   DatasetLookup,
   DatasetStats,
+  DiskUsage,
   HistoryEntry,
   SavedAccount,
   SavedDataset,
@@ -79,6 +80,8 @@ export const api = {
     owner: string;
     datasetName: string;
   }) => invoke<DatasetStats>("dataset_stats", params),
+
+  diskUsage: (paths: string[]) => invoke<DiskUsage>("disk_usage", { paths }),
 
   inspectDataset: (params: {
     token: string;

@@ -1,5 +1,6 @@
 mod batching;
 mod commands;
+mod disk_usage;
 mod modelscope;
 mod models;
 mod persistence;
@@ -44,6 +45,7 @@ pub fn run() {
             get_checkpoints,
             clear_checkpoint,
             cancel_upload,
+            disk_usage::disk_usage,
             file_info,
             expand_paths,
             dataset_stats,
@@ -67,6 +69,7 @@ pub fn run() {
         ])
         .setup(|app| {
             updates::record_app_version(app.handle());
+            disk_usage::start_sampler();
 
             if let Some(window) = app.get_webview_window("main") {
                 let _ = window.maximize();
