@@ -1,6 +1,5 @@
 use std::{
     collections::HashMap,
-    process::Command,
     sync::{
         atomic::{AtomicBool, AtomicI64, Ordering},
         Arc, Mutex,
@@ -34,48 +33,9 @@ impl AppState {
     }
 }
 
-#[cfg(windows)]
-#[link(name = "shell32")]
-extern "system" {
-    fn IsUserAnAdmin() -> i32;
-}
-
-pub fn is_elevated() -> bool {
-    #[cfg(windows)]
-    {
-        unsafe { IsUserAnAdmin() != 0 }
-    }
-    #[cfg(not(windows))]
-    {
-        true
-    }
-}
-
-const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-
-pub fn relaunch_as_admin(app: &AppHandle) {
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        if let Ok(exe) = std::env::current_exe() {
-            let path = exe.to_string_lossy().replace('\'', "''");
-            let script = format!("Start-Process -FilePath '{}' -Verb RunAs", path);
-            let _ = Command::new("powershell")
-                .arg("-NoProfile")
-                .arg("-WindowStyle")
-                .arg("Hidden")
-                .arg("-Command")
-                .arg(script)
-                .creation_flags(CREATE_NO_WINDOW)
-                .spawn();
-        }
-        app.exit(0);
-    }
-    #[cfg(not(windows))]
-    {
-        let _ = app;
-    }
-}
+// The app deliberately runs at the user's normal Windows integrity level.
+// An elevated process cannot receive file drags from Explorer (UIPI blocks the
+// messages), so auto-relaunching as admin would silently disable drag & drop.
 
 fn clean(error: String) -> String {
     modelscope::describe(&error)
@@ -365,9 +325,6 @@ pub fn save_settings(
     state
         .speed_limit
         .store(settings.effective_speed_limit(), Ordering::Relaxed);
-    if settings.run_as_admin && !is_elevated() {
-        relaunch_as_admin(&app);
-    }
     Ok(())
 }
 

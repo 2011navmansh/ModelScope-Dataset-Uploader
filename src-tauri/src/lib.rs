@@ -79,10 +79,8 @@ pub fn run() {
                     .speed_limit
                     .store(settings.effective_speed_limit(), Ordering::Relaxed);
             }
-            if settings.run_as_admin && !commands::is_elevated() {
-                commands::relaunch_as_admin(app.handle());
-                return Ok(());
-            }
+            // Stay at the user's normal integrity level: elevated windows cannot
+            // receive file drops from Explorer, which breaks drag & drop staging.
 
             if let Some(window) = app.get_webview_window("main") {
                 let _ = window.maximize();
