@@ -3,30 +3,33 @@ import { useEffect, useState } from "react";
 import { useStore } from "../store";
 import { cn } from "../lib/cn";
 import {
-  formatSpeedLimitMbps,
+  formatSpeedLimitValue,
   isPresetSpeed,
-  MAX_SPEED_MBPS,
-  mbpsToKBps,
-  MIN_SPEED_MBPS,
+  speedLimitRange,
+  speedLimitUnit,
+  speedLimitValueToKBps,
 } from "../lib/speed";
 
 export function CustomSpeedInput({ className }: { className?: string }) {
   const settings = useStore((state) => state.settings);
   const saveSettings = useStore((state) => state.saveSettings);
-  const [draft, setDraft] = useState(() => formatSpeedLimitMbps(settings.SpeedLimitKBps));
+  const unit = settings.SpeedUnit ?? "bytes";
+  const label = speedLimitUnit(unit);
+  const [draft, setDraft] = useState(() => formatSpeedLimitValue(settings.SpeedLimitKBps, unit));
   const [editing, setEditing] = useState(false);
 
   useEffect(() => {
-    if (!editing) setDraft(formatSpeedLimitMbps(settings.SpeedLimitKBps));
-  }, [settings.SpeedLimitKBps, editing]);
+    if (!editing) setDraft(formatSpeedLimitValue(settings.SpeedLimitKBps, unit));
+  }, [settings.SpeedLimitKBps, unit, editing]);
 
   const active = settings.SpeedLimitEnabled && !isPresetSpeed(settings.SpeedLimitKBps);
 
   const commit = (raw: string) => {
     const value = Number(raw);
     if (!raw.trim() || !Number.isFinite(value) || value <= 0) return;
-    const clamped = Math.min(MAX_SPEED_MBPS, Math.max(MIN_SPEED_MBPS, value));
-    void saveSettings({ SpeedLimitEnabled: true, SpeedLimitKBps: mbpsToKBps(clamped) });
+    const [min, max] = speedLimitRange(unit);
+    const clamped = Math.min(max, Math.max(min, value));
+    void saveSettings({ SpeedLimitEnabled: true, SpeedLimitKBps: speedLimitValueToKBps(clamped, unit) });
   };
 
   return (
@@ -43,8 +46,8 @@ export function CustomSpeedInput({ className }: { className?: string }) {
         type="text"
         inputMode="decimal"
         value={draft}
-        aria-label="Custom speed limit in MB/s"
-        title="Custom speed limit in MB/s"
+        aria-label={`Custom speed limit in ${label}`}
+        title={`Custom speed limit in ${label}`}
         onFocus={() => setEditing(true)}
         onChange={(event) => {
           const next = event.target.value;
@@ -54,14 +57,14 @@ export function CustomSpeedInput({ className }: { className?: string }) {
         }}
         onBlur={() => {
           setEditing(false);
-          setDraft(formatSpeedLimitMbps(useStore.getState().settings.SpeedLimitKBps));
+          setDraft(formatSpeedLimitValue(useStore.getState().settings.SpeedLimitKBps, unit));
         }}
         onKeyDown={(event) => {
           if (event.key === "Enter") event.currentTarget.blur();
         }}
         className="w-full min-w-0 bg-transparent text-right font-mono text-[11px] tabular focus:outline-none"
       />
-      <span className="shrink-0 text-[9px] opacity-70">MB/s</span>
+      <span className="shrink-0 text-[9px] opacity-70">{label}</span>
     </div>
   );
 }

@@ -7,21 +7,23 @@ import { cn } from "../../lib/cn";
 import { Card, Toggle } from "../ui";
 import { CustomSpeedInput } from "../CustomSpeedInput";
 
-const OPTIONS: Array<{ label: string; enabled: boolean; kb: number }> = [
-  { label: "Unlimited", enabled: false, kb: 1024 },
-  ...SPEED_PRESETS_MBPS.map((mbps) => ({ label: `${mbps} MB/s`, enabled: true, kb: mbpsToKBps(mbps) })),
-];
-
 export function BandwidthCard() {
   const settings = useStore((state) => state.settings);
   const unit = settings.SpeedUnit ?? "bytes";
   const saveSettings = useStore((state) => state.saveSettings);
   const uploads = useStore((state) => state.uploads);
+  const options: Array<{ label: string; enabled: boolean; kb: number }> = [
+    { label: "Unlimited", enabled: false, kb: 1024 },
+    ...SPEED_PRESETS_MBPS.map((mbps) => {
+      const kb = mbpsToKBps(mbps);
+      return { label: formatSpeed(kb * 1024, unit), enabled: true, kb };
+    }),
+  ];
   const live = uploads
     .filter((item) => item.status === "uploading")
     .reduce((total, item) => total + item.bytesPerSecond, 0);
 
-  const selected = (option: (typeof OPTIONS)[number]) =>
+  const selected = (option: (typeof options)[number]) =>
     settings.SpeedLimitEnabled === option.enabled &&
     (!option.enabled || Math.abs(settings.SpeedLimitKBps - option.kb) < 0.01);
 
@@ -38,7 +40,7 @@ export function BandwidthCard() {
       </div>
 
       <div className="mt-4 grid grid-cols-2 gap-1.5 sm:grid-cols-4">
-        {OPTIONS.map((option) => (
+        {options.map((option) => (
           <button
             key={option.label}
             type="button"

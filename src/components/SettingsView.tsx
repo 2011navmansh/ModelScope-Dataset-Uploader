@@ -19,6 +19,7 @@ import { useStore } from "../store";
 import { cn } from "../lib/cn";
 import { formatDate, secureToken } from "../lib/format";
 import { normalizeHex, THEME_PRESETS } from "../lib/theme";
+import { speedLimitUnit } from "../lib/speed";
 import { SITES } from "../types";
 import { Button, Card, Toggle } from "./ui";
 import { CustomSpeedInput } from "./CustomSpeedInput";
@@ -205,7 +206,9 @@ export function SettingsView() {
           <div className="mt-2 flex items-center justify-between rounded-lg border border-line bg-canvas px-3 py-2.5">
             <div>
               <p className="text-[11px] font-medium text-ink">Custom speed limit</p>
-              <p className="mt-0.5 text-[10px] text-muted">Any MB/s value, decimals supported</p>
+              <p className="mt-0.5 text-[10px] text-muted">
+                Any {speedLimitUnit(settings.SpeedUnit ?? "bytes")} value, decimals supported
+              </p>
             </div>
             <CustomSpeedInput className="h-8 w-24" />
           </div>
