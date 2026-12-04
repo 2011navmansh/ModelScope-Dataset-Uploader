@@ -1,3 +1,5 @@
+import type { SpeedUnit } from "./format";
+
 export const SPEED_PRESETS_MBPS = [5, 10];
 export const MIN_SPEED_MBPS = 0.1;
 export const MAX_SPEED_MBPS = 1000;
