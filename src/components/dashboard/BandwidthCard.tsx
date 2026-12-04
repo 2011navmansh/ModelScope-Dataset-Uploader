@@ -14,6 +14,7 @@ const OPTIONS: Array<{ label: string; enabled: boolean; kb: number }> = [
 
 export function BandwidthCard() {
   const settings = useStore((state) => state.settings);
+  const unit = settings.SpeedUnit ?? "bytes";
   const saveSettings = useStore((state) => state.saveSettings);
   const uploads = useStore((state) => state.uploads);
   const live = uploads
@@ -61,7 +62,7 @@ export function BandwidthCard() {
           <Wifi className="h-3.5 w-3.5 text-accent" />
           <span className="text-[11px] text-muted">Current speed</span>
         </div>
-        <span className="font-mono text-[12px] font-semibold tabular text-ink">{formatSpeed(live)}</span>
+        <span className="font-mono text-[12px] font-semibold tabular text-ink">{formatSpeed(live, unit)}</span>
       </div>
 
       <div className="mt-3 flex items-center justify-between">

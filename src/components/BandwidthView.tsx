@@ -2,12 +2,12 @@ import { Gauge, Info, Wifi } from "lucide-react";
 
 import { useStore } from "../store";
 import { formatSpeed } from "../lib/format";
-import { formatSpeedLimitMbps } from "../lib/speed";
 import { BandwidthCard } from "./dashboard/BandwidthCard";
 import { Card } from "./ui";
 
 export function BandwidthView() {
   const settings = useStore((state) => state.settings);
+  const unit = settings.SpeedUnit ?? "bytes";
   const live = useStore((state) =>
     state.uploads
       .filter((item) => item.status === "uploading")
@@ -48,7 +48,7 @@ export function BandwidthView() {
               <Wifi className="h-3.5 w-3.5 text-accent" />
               <span className="text-[11px] text-muted">Aggregate speed</span>
             </div>
-            <span className="font-mono text-[12px] font-semibold tabular text-ink">{formatSpeed(live)}</span>
+            <span className="font-mono text-[12px] font-semibold tabular text-ink">{formatSpeed(live, unit)}</span>
           </div>
           <div className="mt-3 flex items-center justify-between rounded-lg border border-line bg-canvas px-3 py-2.5">
             <div className="flex items-center gap-2">
@@ -56,7 +56,9 @@ export function BandwidthView() {
               <span className="text-[11px] text-muted">Configured cap</span>
             </div>
             <span className="font-mono text-[12px] font-semibold tabular text-ink">
-              {settings.SpeedLimitEnabled ? `${formatSpeedLimitMbps(settings.SpeedLimitKBps)} MB/s` : "Unlimited"}
+              {settings.SpeedLimitEnabled
+                ? formatSpeed(settings.SpeedLimitKBps * 1024, unit)
+                : "Unlimited"}
             </span>
           </div>
         </Card>

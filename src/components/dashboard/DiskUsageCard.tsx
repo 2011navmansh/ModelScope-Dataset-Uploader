@@ -8,9 +8,10 @@ import { Sparkline } from "./Sparkline";
 export function DiskUsageCard() {
   const usage = useStore((state) => state.diskUsage);
   const history = useStore((state) => state.diskReadHistory);
+  const unit = useStore((state) => state.settings.SpeedUnit ?? "bytes");
 
   const drive = usage?.drive || "—";
-  const readSpeed = formatSpeed(usage?.readBytesPerSecond ?? 0);
+  const readSpeed = formatSpeed(usage?.readBytesPerSecond ?? 0, unit);
   const note = usage?.totalBytes
     ? `${Math.round(usage.usedPercent)}% used · ${formatSize(usage.freeBytes)} free`
     : "Waiting for an active upload";

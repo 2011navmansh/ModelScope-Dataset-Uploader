@@ -77,6 +77,7 @@ function RowActions({ upload }: { upload: UploadItem }) {
 
 export function UploadsTable() {
   const uploads = useStore((state) => state.uploads);
+  const speedUnit = useStore((state) => state.settings.SpeedUnit ?? "bytes");
   const filter = useStore((state) => state.filter);
   const setFilter = useStore((state) => state.setFilter);
   const searchQuery = useStore((state) => state.searchQuery);
@@ -251,7 +252,7 @@ export function UploadsTable() {
                       </div>
                     </td>
                     <td className="px-4 py-3 font-mono text-[11px] tabular text-muted">
-                      {formatSpeed(upload.bytesPerSecond)}
+                      {formatSpeed(upload.bytesPerSecond, speedUnit)}
                     </td>
                     <td className="px-4 py-3 font-mono text-[11px] tabular text-muted">
                       {formatEta(upload.etaSeconds)}
