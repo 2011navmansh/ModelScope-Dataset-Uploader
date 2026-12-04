@@ -7,7 +7,7 @@ use std::{
     },
 };
 
-use tauri::{ipc::Channel, AppHandle, Manager, State};
+use tauri::{ipc::Channel, AppHandle, State};
 
 use crate::{
     batching,
