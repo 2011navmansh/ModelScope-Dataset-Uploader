@@ -24,7 +24,9 @@ use crate::models::{
 
 type HashCache = Arc<Mutex<HashMap<String, HashEntry>>>;
 
-const CHUNK_SIZE: usize = 64 * 1024;
+const CHUNK_SIZE: usize = 4 * 1024 * 1024;
+const HASH_BUFFER_SIZE: usize = 4 * 1024 * 1024;
+const FILE_FLAG_SEQUENTIAL_SCAN: u32 = 0x0800_0000;
 const PROGRESS_INTERVAL: f64 = 1.0;
 const LFS_FORCE_THRESHOLD: u64 = 64 * 1024;
 
@@ -303,14 +305,40 @@ fn uses_lfs(file_name: &str, size: u64) -> bool {
     DATASET_LFS_SUFFIX.contains(&extension.as_str())
 }
 
+#[cfg(windows)]
+fn open_read_file(path: &str) -> std::io::Result<std::fs::File> {
+    use std::os::windows::fs::OpenOptionsExt;
+    std::fs::OpenOptions::new()
+        .read(true)
+        .custom_flags(FILE_FLAG_SEQUENTIAL_SCAN)
+        .open(path)
+}
+
+#[cfg(not(windows))]
+fn open_read_file(path: &str) -> std::io::Result<std::fs::File> {
+    std::fs::File::open(path)
+}
+
+#[cfg(windows)]
+async fn open_stream_file(path: &str) -> std::io::Result<tokio::fs::File> {
+    let mut options = tokio::fs::OpenOptions::new();
+    options.read(true).custom_flags(FILE_FLAG_SEQUENTIAL_SCAN);
+    options.open(path).await
+}
+
+#[cfg(not(windows))]
+async fn open_stream_file(path: &str) -> std::io::Result<tokio::fs::File> {
+    tokio::fs::File::open(path).await
+}
+
 async fn compute_sha256(path: &str) -> Result<String, String> {
     let path = path.to_string();
     tokio::task::spawn_blocking(move || {
         use std::io::Read;
-        let mut file = std::fs::File::open(&path)
+        let mut file = open_read_file(&path)
             .map_err(|e| format!("Could not open {}: {}", path, e))?;
         let mut hasher = Sha256::new();
-        let mut buffer = [0u8; 256 * 1024];
+        let mut buffer = vec![0u8; HASH_BUFFER_SIZE];
         loop {
             let read = file.read(&mut buffer).map_err(|e| e.to_string())?;
             if read == 0 {
@@ -781,7 +809,7 @@ async fn upload_blob_once(
     speed_limit: Arc<AtomicI64>,
     cancel: Arc<AtomicBool>,
 ) -> Result<(), String> {
-    let mut file = tokio::fs::File::open(file_path)
+    let mut file = open_stream_file(file_path)
         .await
         .map_err(|e| format!("Could not open {}: {}", file_path, e))?;
 
@@ -793,10 +821,13 @@ async fn upload_blob_once(
     let limit_task = speed_limit.clone();
 
     let reader = tokio::spawn(async move {
-        let started = Instant::now();
         let mut copied: u64 = 0;
         let mut window: u64 = 0;
         let mut last_report = Instant::now();
+        let mut buffer = vec![0u8; CHUNK_SIZE];
+        let mut limit_bytes: u64 = 0;
+        let mut limit_since = Instant::now();
+        let mut active_limit: i64 = -1;
 
         loop {
             if cancel_task.load(Ordering::Relaxed) {
@@ -812,7 +843,6 @@ async fn upload_blob_once(
                 );
                 return copied;
             }
-            let mut buffer = vec![0u8; CHUNK_SIZE];
             let read = match file.read(&mut buffer).await {
                 Ok(0) => break,
                 Ok(read) => read,
@@ -821,21 +851,28 @@ async fn upload_blob_once(
                     return copied;
                 }
             };
-            buffer.truncate(read);
             crate::disk_usage::record_read(&read_path, read);
 
             let limit = limit_task.load(Ordering::Relaxed);
+            if limit != active_limit {
+                active_limit = limit;
+                limit_bytes = 0;
+                limit_since = Instant::now();
+            }
             if limit > 0 {
-                let expected_ms = copied as f64 * 1000.0 / limit as f64;
-                let elapsed_ms = started.elapsed().as_secs_f64() * 1000.0;
-                if expected_ms > elapsed_ms {
-                    tokio::time::sleep(Duration::from_millis((expected_ms - elapsed_ms) as u64)).await;
+                limit_bytes = limit_bytes.saturating_add(read as u64);
+                let expected = limit_bytes as f64 / limit as f64;
+                let elapsed = limit_since.elapsed().as_secs_f64();
+                if expected > elapsed {
+                    tokio::time::sleep(Duration::from_secs_f64(expected - elapsed)).await;
+                    limit_bytes = 0;
+                    limit_since = Instant::now();
                 }
             }
 
             copied += read as u64;
             window += read as u64;
-            if tx.send(Ok(buffer)).await.is_err() {
+            if tx.send(Ok(buffer[..read].to_vec())).await.is_err() {
                 return copied;
             }
 
