@@ -1,7 +1,7 @@
 {
   "name": "modelscope-dataset-uploader",
   "private": true,
-  "version": "4.12.26",
+  "version": "5.12.26",
   "author": "Navmansh sen",
   "type": "module",
   "scripts": {

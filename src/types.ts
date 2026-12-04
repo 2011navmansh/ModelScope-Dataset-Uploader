@@ -27,12 +27,10 @@ export interface SavedAccount {
 export interface Settings {
   RunAtStartup: boolean;
   MinimizeToTray: boolean;
-  CloseToTray: boolean;
   SpeedLimitEnabled: boolean;
   SpeedLimitKBps: number;
   Site: string;
   CommitCooldownSeconds: number;
-  RunAsAdmin: boolean;
   SpeedUnit: "bytes" | "bits";
 }
 

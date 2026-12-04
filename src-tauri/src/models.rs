@@ -28,8 +28,6 @@ pub struct AppSettings {
     pub run_at_startup: bool,
     #[serde(rename = "MinimizeToTray", default)]
     pub minimize_to_tray: bool,
-    #[serde(rename = "CloseToTray", default)]
-    pub close_to_tray: bool,
     #[serde(rename = "SpeedLimitEnabled", default)]
     pub speed_limit_enabled: bool,
     #[serde(rename = "SpeedLimitKBps", default = "default_speed_limit")]
@@ -38,8 +36,6 @@ pub struct AppSettings {
     pub site: String,
     #[serde(rename = "CommitCooldownSeconds", default = "default_cooldown")]
     pub commit_cooldown_seconds: u64,
-    #[serde(rename = "RunAsAdmin", default)]
-    pub run_as_admin: bool,
     #[serde(rename = "SpeedUnit", default = "default_speed_unit")]
     pub speed_unit: String,
 }
@@ -65,12 +61,10 @@ impl Default for AppSettings {
         Self {
             run_at_startup: false,
             minimize_to_tray: false,
-            close_to_tray: true,
             speed_limit_enabled: false,
             speed_limit_kbps: default_speed_limit(),
             site: default_site(),
             commit_cooldown_seconds: default_cooldown(),
-            run_as_admin: false,
             speed_unit: default_speed_unit(),
         }
     }

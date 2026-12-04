@@ -33,10 +33,6 @@ impl AppState {
     }
 }
 
-// The app deliberately runs at the user's normal Windows integrity level.
-// An elevated process cannot receive file drags from Explorer (UIPI blocks the
-// messages), so auto-relaunching as admin would silently disable drag & drop.
-
 fn clean(error: String) -> String {
     modelscope::describe(&error)
 }

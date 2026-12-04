@@ -215,18 +215,6 @@ export function SettingsView() {
 
           <div className="mt-2 flex items-center justify-between rounded-lg border border-line bg-canvas px-3 py-2.5">
             <div>
-              <p className="text-[11px] font-medium text-ink">Close to tray</p>
-              <p className="mt-0.5 text-[10px] text-muted">Keep uploads running when the window is closed</p>
-            </div>
-            <Toggle
-              on={settings.CloseToTray}
-              onChange={() => void saveSettings({ CloseToTray: !settings.CloseToTray })}
-              label="Close to tray"
-            />
-          </div>
-
-          <div className="mt-2 flex items-center justify-between rounded-lg border border-line bg-canvas px-3 py-2.5">
-            <div>
               <p className="text-[11px] font-medium text-ink">Commit cooldown</p>
               <p className="mt-0.5 text-[10px] text-muted">Pause between batch commits · protects against E1021</p>
             </div>
@@ -245,16 +233,6 @@ export function SettingsView() {
               />
               <span className="text-[10px] text-muted">sec</span>
             </div>
-          </div>
-
-          <div className="mt-2 flex items-center justify-between rounded-lg border border-line bg-canvas px-3 py-2.5">
-            <div>
-              <p className="text-[11px] font-medium text-ink">Windows privilege mode</p>
-              <p className="mt-0.5 text-[10px] text-muted">
-                Runs at your normal level so drag &amp; drop from Explorer keeps working. Elevated apps cannot receive file drops.
-              </p>
-            </div>
-            <span className="rounded border border-line px-1.5 py-0.5 font-mono text-[9px] text-faint">STANDARD</span>
           </div>
 
           <div className="mt-2 flex items-center justify-between rounded-lg border border-line bg-canvas px-3 py-2.5">

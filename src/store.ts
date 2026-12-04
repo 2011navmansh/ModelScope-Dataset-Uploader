@@ -35,16 +35,15 @@ import {
 const DEFAULT_SETTINGS: Settings = {
   RunAtStartup: false,
   MinimizeToTray: false,
-  CloseToTray: true,
   SpeedLimitEnabled: false,
   SpeedLimitKBps: 1024,
   Site: "https://www.modelscope.ai",
   CommitCooldownSeconds: 1,
-  RunAsAdmin: false,
   SpeedUnit: "bytes",
 };
 
 const PROGRESS_INTERVAL_MS = 1000;
+const UPDATE_CHECK_INTERVAL_MS = 30 * 60 * 1000;
 const SPEED_SAMPLE_MS = 1000;
 const SPEED_SAMPLES = 40;
 const DISK_SAMPLE_MS = 1000;
@@ -314,7 +313,7 @@ export const useStore = create<AppState>((set, get) => ({
   speedHistory: new Array<number>(SPEED_SAMPLES).fill(0),
   diskUsage: null,
   diskReadHistory: new Array<number>(DISK_SAMPLES).fill(0),
-  appVersion: "4.12.26",
+  appVersion: "5.12.26",
   setupFiles: null,
   existingDataset: null,
   checkingDataset: false,
@@ -403,6 +402,13 @@ export const useStore = create<AppState>((set, get) => ({
       });
 
       const window = getCurrentWindow();
+      await window.onCloseRequested((event) => {
+        const busy = get().uploads.some((item) => ["queued", "uploading", "paused"].includes(item.status));
+        if (!busy) return;
+        event.preventDefault();
+        void window.hide();
+      });
+
       await window.onDragDropEvent((event) => {
         const payload = event.payload;
         if (payload.type === "enter" || payload.type === "over") set({ dragging: true });
@@ -432,8 +438,9 @@ export const useStore = create<AppState>((set, get) => ({
       });
     }
 
-    // Check GitHub once on launch; the banner appears only for a new release.
+    // Check GitHub on launch and every 30 minutes while the app is open.
     void get().checkForUpdate();
+    window.setInterval(() => void get().checkForUpdate(), UPDATE_CHECK_INTERVAL_MS);
   },
 
   setDisplaySpeed: (bytesPerSecond) => set({ displaySpeed: bytesPerSecond }),
@@ -819,10 +826,13 @@ export const useStore = create<AppState>((set, get) => ({
   },
 
   async checkForUpdate() {
+    if (get().checkingUpdate) return;
     set({ checkingUpdate: true, updateError: "" });
     try {
       const info = await api.checkForUpdate();
-      set({ update: info, updateDismissed: !info.available });
+      const state = get();
+      const stillDismissed = state.updateDismissed && state.update?.version === info.version;
+      set({ update: info, updateDismissed: !info.available || stillDismissed });
     } catch (error) {
       set({ updateError: errorMessage(error) });
     } finally {

@@ -79,23 +79,10 @@ pub fn run() {
                     .speed_limit
                     .store(settings.effective_speed_limit(), Ordering::Relaxed);
             }
-            // Stay at the user's normal integrity level: elevated windows cannot
-            // receive file drops from Explorer, which breaks drag & drop staging.
 
             if let Some(window) = app.get_webview_window("main") {
                 let _ = window.maximize();
                 let _ = window.show();
-                let handle = app.handle().clone();
-                window.on_window_event(move |event| {
-                    if let tauri::WindowEvent::CloseRequested { api, .. } = event {
-                        if persistence::load_settings(&handle).close_to_tray {
-                            api.prevent_close();
-                            if let Some(window) = handle.get_webview_window("main") {
-                                let _ = window.hide();
-                            }
-                        }
-                    }
-                });
             }
 
             let show_item = MenuItem::with_id(app, "show", "Show window", true, None::<&str>)?;
