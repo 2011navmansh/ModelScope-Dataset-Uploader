@@ -244,6 +244,42 @@ export function SettingsView() {
             </div>
           </div>
 
+          <div className="mt-2 flex items-center justify-between rounded-lg border border-line bg-canvas px-3 py-2.5">
+            <div>
+              <p className="text-[11px] font-medium text-ink">Run as administrator</p>
+              <p className="mt-0.5 text-[10px] text-muted">Always relaunch elevated · Windows UAC prompt on save</p>
+            </div>
+            <Toggle
+              on={settings.RunAsAdmin}
+              onChange={() => void saveSettings({ RunAsAdmin: !settings.RunAsAdmin })}
+              label="Run as administrator"
+            />
+          </div>
+
+          <div className="mt-2 flex items-center justify-between rounded-lg border border-line bg-canvas px-3 py-2.5">
+            <div>
+              <p className="text-[11px] font-medium text-ink">Speed units</p>
+              <p className="mt-0.5 text-[10px] text-muted">Show measured speeds in bytes or bits</p>
+            </div>
+            <div className="flex items-center rounded-lg border border-line bg-panel p-0.5">
+              {(["bytes", "bits"] as const).map((value) => (
+                <button
+                  key={value}
+                  type="button"
+                  onClick={() => void saveSettings({ SpeedUnit: value })}
+                  className={cn(
+                    "rounded-md px-2 py-1 text-[10px] font-medium transition-colors",
+                    (settings.SpeedUnit ?? "bytes") === value
+                      ? "bg-accent-soft/70 text-accent"
+                      : "text-muted hover:text-ink",
+                  )}
+                >
+                  {value === "bytes" ? "MB/s" : "Mbps"}
+                </button>
+              ))}
+            </div>
+          </div>
+
           <div className="mt-4 rounded-lg border border-line bg-raised/60 px-3 py-2.5">
             <p className="text-[10px] leading-relaxed text-muted">
               Session tokens live in the app data directory and are never sent anywhere except the ModelScope

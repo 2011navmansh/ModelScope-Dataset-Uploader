@@ -94,12 +94,14 @@ The settings screen includes the new **Theme color** picker with eight presets a
 ### Window and tray
 - Opens maximized on every launch and reopens maximized from the system tray.
 - Closing the window hides it to the tray by default so transfers keep running; change this in Settings → Privacy & preferences.
+- **Run as administrator** is available in Settings: save it once and every future launch relaunches elevated (Windows UAC prompt on save and on the next manual start).
 - **F5** and **Ctrl/Cmd+R** are blocked, and the app warns before unloading while a job is queued, paused or uploading, so an accidental refresh cannot interrupt a transfer.
 
 ### Appearance
 - Light and dark themes, plus a **Theme color** section in Account & settings.
 - Eight presets (default blue, purple, pink, red, orange, green, cyan and the built-in default) or any custom hex color.
 - The accent choice is applied instantly to buttons, highlights, charts, badges and links, and is stored in browser localStorage.
+- **Speed units** can be switched between bytes (MB/s) and bits (Mbps) in Settings; every speed readout, peak and configured cap follows the selected unit.
 
 ### Pre-upload scan
 Before any dataset is created or a blob is streamed, the setup dialog shows:
@@ -133,6 +135,7 @@ A **3 GB per-commit size cap** splits batches further so no single commit become
 - Git-LFS Basic authentication (`oauth2:<token>`) with the SDK-style fallback chain.
 - The SDK token is never sent to the external presigned storage host.
 - SHA-256 cache, 30-minute login-session cache, and inline files that skip hashing/login entirely keep startup fast.
+- Large sequential reads use 4 MiB buffers and the Windows `FILE_FLAG_SEQUENTIAL_SCAN` hint for both hashing and blob streaming, so HDDs and SSDs are no longer limited by small 64 KiB reads.
 
 ### Live dashboard
 - **Disk usage** replaces the old Active / queued counter. It shows the drive holding the active upload's source files (for example `C:`), the read throughput produced there by the uploader, and that drive's used / free capacity.
@@ -143,7 +146,7 @@ A **3 GB per-commit size cap** splits batches further so no single commit become
 
 ### Bandwidth control
 - Unlimited mode or 5 / 10 MB/s presets, plus any custom MB/s value with decimals.
-- The cap is enforced between chunks inside the Rust upload worker; changes apply without restarting a transfer.
+- The cap is enforced between chunks inside the Rust upload worker. A shared limit is updated the moment settings are saved, so a preset or custom value takes effect on the active transfer in one click without restarting it.
 
 ### Updates
 - Checks the GitHub releases feed for a newer version or a replaced installer asset.
