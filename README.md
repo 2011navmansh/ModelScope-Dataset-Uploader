@@ -149,7 +149,7 @@ A **3 GB per-commit size cap** splits batches further so no single commit become
 - The cap is enforced between chunks inside the Rust upload worker. A shared limit is updated the moment settings are saved, so a preset or custom value takes effect on the active transfer in one click without restarting it.
 
 ### Updates
-- Checks the GitHub releases feed for a newer version or a replaced installer asset.
+- Checks the GitHub releases feed for a newer version or a replaced installer asset; notifications and Settings show only the release date.
 - The in-app banner offers **Update now**, downloads the NSIS installer, waits for the app to exit, installs silently and relaunches the app.
 - User data (token, settings, history, checkpoints) is preserved across updates.
 
