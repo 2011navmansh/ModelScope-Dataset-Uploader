@@ -11,6 +11,7 @@ export function LiveTransferCard() {
   const uploads = useStore((state) => state.uploads);
   const displaySpeed = useStore((state) => state.displaySpeed);
   const speedHistory = useStore((state) => state.speedHistory);
+  const unit = useStore((state) => state.settings.SpeedUnit ?? "bytes");
   const active = uploads.find((item) => item.status === "uploading");
   const completed = uploads.filter((item) => item.status === "completed").length;
   const percent = active?.progress ?? 0;
@@ -58,7 +59,7 @@ export function LiveTransferCard() {
             <div>
               <p className="text-[10px] text-faint">Speed</p>
               <p className="mt-0.5 font-mono text-[14px] font-semibold tabular text-ink">
-                {formatSpeed(displaySpeed)}
+                {formatSpeed(displaySpeed, unit)}
               </p>
             </div>
             <div>

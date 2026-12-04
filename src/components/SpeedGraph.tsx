@@ -1,6 +1,7 @@
 import { useId, useMemo } from "react";
 
 import { cn } from "../lib/cn";
+import { formatSpeed, type SpeedUnit } from "../lib/format";
 
 const VIEW_W = 300;
 const VIEW_H = 60;
@@ -29,14 +30,9 @@ function smoothPath(values: number[], min: number, max: number) {
   return { line, area: `${line} L ${VIEW_W} ${VIEW_H} L 0 ${VIEW_H} Z` };
 }
 
-export function speedRateText(bytesPerSecond: number) {
-  if (bytesPerSecond >= 1024 * 1024) {
-    return { value: (bytesPerSecond / (1024 * 1024)).toFixed(1), unit: "MB/s" };
-  }
-  if (bytesPerSecond >= 1024) {
-    return { value: (bytesPerSecond / 1024).toFixed(0), unit: "KB/s" };
-  }
-  return { value: "0", unit: "B/s" };
+export function speedRateText(bytesPerSecond: number, unit: SpeedUnit = "bytes") {
+  const [value, ...rest] = formatSpeed(bytesPerSecond, unit).split(" ");
+  return { value, unit: rest.join(" ") };
 }
 
 /** Live speed curve driven by one sample per second — no per-frame data changes. */

@@ -1,7 +1,7 @@
 import { Gauge } from "lucide-react";
 
 import { useStore } from "../../store";
-import { formatSpeedLimitMbps } from "../../lib/speed";
+import { formatSpeed } from "../../lib/format";
 import { SpeedGraph, speedRateText } from "../SpeedGraph";
 
 /**
@@ -12,10 +12,11 @@ export function TotalSpeedCard() {
   const settings = useStore((state) => state.settings);
   const displaySpeed = useStore((state) => state.displaySpeed);
   const speedHistory = useStore((state) => state.speedHistory);
-  const rate = speedRateText(displaySpeed);
-  const peak = Math.max(0, ...speedHistory) / (1024 * 1024);
+  const unit = settings.SpeedUnit ?? "bytes";
+  const rate = speedRateText(displaySpeed, unit);
+  const peak = formatSpeed(Math.max(0, ...speedHistory), unit);
   const limitLabel = settings.SpeedLimitEnabled
-    ? `Limit ${formatSpeedLimitMbps(settings.SpeedLimitKBps)} MB/s`
+    ? `Limit ${formatSpeed(settings.SpeedLimitKBps * 1024, unit)}`
     : "Limit Off";
 
   return (
@@ -47,7 +48,7 @@ export function TotalSpeedCard() {
         </span>
         <span>
           Peak{" "}
-          <span className="font-mono tabular text-ink dark:text-[#c2ccdc]">{peak.toFixed(1)} MB/s</span>
+          <span className="font-mono tabular text-ink dark:text-[#c2ccdc]">{peak}</span>
         </span>
       </div>
     </div>
