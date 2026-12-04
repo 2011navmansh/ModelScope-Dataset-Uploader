@@ -409,8 +409,25 @@ export const useStore = create<AppState>((set, get) => ({
         else if (payload.type === "leave") set({ dragging: false });
         else if (payload.type === "drop") {
           set({ dragging: false });
-          if (!get().session) return;
-          void get().addFilesFromPaths(payload.paths);
+          if (!payload.paths?.length) return;
+          void (async () => {
+            if (!get().session) {
+              get().addToast("Sign in first", "Connect your ModelScope account before adding files.");
+              return;
+            }
+            try {
+              // A dropped folder arrives as a single directory path; expand it
+              // into real files the same way the folder picker does.
+              const expanded = await api.expandPaths(payload.paths);
+              if (!expanded.length) {
+                get().addToast("Nothing to add", "The dropped folder contains no files.");
+                return;
+              }
+              await get().addFilesFromPaths(expanded);
+            } catch (error) {
+              get().addToast("Could not add dropped files", errorMessage(error));
+            }
+          })();
         }
       });
     }
