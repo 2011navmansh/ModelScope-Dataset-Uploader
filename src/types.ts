@@ -32,6 +32,8 @@ export interface Settings {
   SpeedLimitKBps: number;
   Site: string;
   CommitCooldownSeconds: number;
+  RunAsAdmin: boolean;
+  SpeedUnit: "bytes" | "bits";
 }
 
 export interface BatchFile {

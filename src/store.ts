@@ -40,6 +40,8 @@ const DEFAULT_SETTINGS: Settings = {
   SpeedLimitKBps: 1024,
   Site: "https://www.modelscope.ai",
   CommitCooldownSeconds: 1,
+  RunAsAdmin: false,
+  SpeedUnit: "bytes",
 };
 
 const PROGRESS_INTERVAL_MS = 1000;

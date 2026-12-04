@@ -1,4 +1,12 @@
 const UNITS = ["B", "KB", "MB", "GB", "TB"];
+const BIT_UNITS = ["bps", "Kbps", "Mbps", "Gbps", "Tbps"];
+export type SpeedUnit = "bytes" | "bits";
+
+function formatNumber(value: number): string {
+  return Number.isInteger(value) || value >= 100
+    ? Math.round(value).toString()
+    : value.toFixed(2).replace(/0+$/, "").replace(/\.$/, "");
+}
 
 export function formatSize(bytes: number): string {
   let value = bytes;
@@ -7,15 +15,20 @@ export function formatSize(bytes: number): string {
     value /= 1024;
     unit += 1;
   }
-  const text =
-    Number.isInteger(value) || value >= 100
-      ? Math.round(value).toString()
-      : value.toFixed(2).replace(/0+$/, "").replace(/\.$/, "");
-  return `${text} ${UNITS[unit]}`;
+  return `${formatNumber(value)} ${UNITS[unit]}`;
 }
 
-export function formatSpeed(bytesPerSecond: number): string {
-  if (bytesPerSecond <= 0) return "0 B/s";
+export function formatSpeed(bytesPerSecond: number, unit: SpeedUnit = "bytes"): string {
+  if (bytesPerSecond <= 0) return unit === "bits" ? "0 Mbps" : "0 B/s";
+  if (unit === "bits") {
+    let value = bytesPerSecond * 8;
+    let index = 0;
+    while (value >= 1000 && index < BIT_UNITS.length - 1) {
+      value /= 1000;
+      index += 1;
+    }
+    return `${formatNumber(value)} ${BIT_UNITS[index]}`;
+  }
   return `${formatSize(bytesPerSecond)}/s`;
 }
 
