@@ -6,6 +6,8 @@ mod models;
 mod persistence;
 mod updates;
 
+use std::sync::atomic::Ordering;
+
 use tauri::{
     menu::{Menu, MenuItem},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
@@ -70,6 +72,17 @@ pub fn run() {
         .setup(|app| {
             updates::record_app_version(app.handle());
             disk_usage::start_sampler();
+
+            let settings = persistence::load_settings(app.handle());
+            if let Some(state) = app.try_state::<AppState>() {
+                state
+                    .speed_limit
+                    .store(settings.effective_speed_limit(), Ordering::Relaxed);
+            }
+            if settings.run_as_admin && !commands::is_elevated() {
+                commands::relaunch_as_admin(app.handle());
+                return Ok(());
+            }
 
             if let Some(window) = app.get_webview_window("main") {
                 let _ = window.maximize();

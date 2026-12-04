@@ -34,8 +34,7 @@ export function UpdateBanner() {
               <div className="min-w-0 flex-1">
                 <p className="text-[12px] font-semibold text-ink">New update available</p>
                 <p className="mt-0.5 font-mono text-[10px] text-muted">
-                  v{update.currentVersion} → v{update.version} · installed {formatDate(update.installedAt)} ·
-                  released {formatDate(update.releasedAt)}
+                  v{update.currentVersion} → v{update.version} · released {formatDate(update.releasedAt)}
                 </p>
               </div>
               <button

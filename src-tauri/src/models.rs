@@ -38,6 +38,10 @@ pub struct AppSettings {
     pub site: String,
     #[serde(rename = "CommitCooldownSeconds", default = "default_cooldown")]
     pub commit_cooldown_seconds: u64,
+    #[serde(rename = "RunAsAdmin", default)]
+    pub run_as_admin: bool,
+    #[serde(rename = "SpeedUnit", default = "default_speed_unit")]
+    pub speed_unit: String,
 }
 
 fn default_speed_limit() -> f64 {
@@ -46,6 +50,10 @@ fn default_speed_limit() -> f64 {
 
 fn default_cooldown() -> u64 {
     1
+}
+
+pub fn default_speed_unit() -> String {
+    "bytes".to_string()
 }
 
 pub fn default_site() -> String {
@@ -62,6 +70,8 @@ impl Default for AppSettings {
             speed_limit_kbps: default_speed_limit(),
             site: default_site(),
             commit_cooldown_seconds: default_cooldown(),
+            run_as_admin: false,
+            speed_unit: default_speed_unit(),
         }
     }
 }

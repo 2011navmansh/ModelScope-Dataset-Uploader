@@ -1,10 +1,13 @@
 use std::{
     collections::HashMap,
-    sync::{atomic::AtomicBool, Arc, Mutex},
+    process::Command,
+    sync::{
+        atomic::{AtomicBool, AtomicI64, Ordering},
+        Arc, Mutex,
+    },
 };
 
-
-use tauri::{ipc::Channel, AppHandle, State};
+use tauri::{ipc::Channel, AppHandle, Manager, State};
 
 use crate::{
     batching,
@@ -19,13 +22,58 @@ use crate::{
 
 pub struct AppState {
     pub upload_cancellations: Mutex<HashMap<String, Arc<AtomicBool>>>,
+    pub speed_limit: Arc<AtomicI64>,
 }
 
 impl AppState {
     pub fn new() -> Self {
         Self {
             upload_cancellations: Mutex::new(HashMap::new()),
+            speed_limit: Arc::new(AtomicI64::new(0)),
         }
+    }
+}
+
+#[cfg(windows)]
+#[link(name = "shell32")]
+extern "system" {
+    fn IsUserAnAdmin() -> i32;
+}
+
+pub fn is_elevated() -> bool {
+    #[cfg(windows)]
+    {
+        unsafe { IsUserAnAdmin() != 0 }
+    }
+    #[cfg(not(windows))]
+    {
+        true
+    }
+}
+
+const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+
+pub fn relaunch_as_admin(app: &AppHandle) {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        if let Ok(exe) = std::env::current_exe() {
+            let path = exe.to_string_lossy().replace('\'', "''");
+            let script = format!("Start-Process -FilePath '{}' -Verb RunAs", path);
+            let _ = Command::new("powershell")
+                .arg("-NoProfile")
+                .arg("-WindowStyle")
+                .arg("Hidden")
+                .arg("-Command")
+                .arg(script)
+                .creation_flags(CREATE_NO_WINDOW)
+                .spawn();
+        }
+        app.exit(0);
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = app;
     }
 }
 
@@ -74,10 +122,7 @@ pub async fn upload_file(
             .insert(upload_id.clone(), cancel.clone());
     }
 
-    let settings = persistence::load_settings(&app);
-    let speed_limit = Arc::new(std::sync::atomic::AtomicI64::new(
-        settings.effective_speed_limit(),
-    ));
+    let speed_limit = state.speed_limit.clone();
     let hashes = Arc::new(Mutex::new(persistence::load_hashes(&app)));
 
     let result = modelscope::upload_file(
@@ -139,9 +184,7 @@ pub async fn upload_batch(
     }
 
     let settings = persistence::load_settings(&app);
-    let speed_limit = Arc::new(std::sync::atomic::AtomicI64::new(
-        settings.effective_speed_limit(),
-    ));
+    let speed_limit = state.speed_limit.clone();
     let cooldown_seconds = settings.commit_cooldown_seconds.min(60);
     let hashes = Arc::new(Mutex::new(persistence::load_hashes(&app)));
     let key = persistence::checkpoint_key(&site, &owner, &dataset_name);
@@ -313,8 +356,18 @@ pub fn get_settings(app: AppHandle) -> Result<AppSettings, String> {
 }
 
 #[tauri::command]
-pub fn save_settings(app: AppHandle, settings: AppSettings) -> Result<(), String> {
+pub fn save_settings(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    settings: AppSettings,
+) -> Result<(), String> {
     persistence::save_settings(&app, &settings);
+    state
+        .speed_limit
+        .store(settings.effective_speed_limit(), Ordering::Relaxed);
+    if settings.run_as_admin && !is_elevated() {
+        relaunch_as_admin(&app);
+    }
     Ok(())
 }
 

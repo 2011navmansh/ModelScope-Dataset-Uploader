@@ -267,7 +267,7 @@ export function SettingsView() {
             </p>
             {update && (
               <p className="mt-1 font-mono text-[10px] text-faint">
-                Installed {formatDate(update.installedAt)} · release file {formatDate(update.releasedAt)}
+                Released {formatDate(update.releasedAt)}
               </p>
             )}
             {updateError && <p className="mt-1 text-[10px] text-danger">{updateError}</p>}
