@@ -175,6 +175,9 @@ function batchItems(params: {
     bytesPerSecond: 0,
     remainingBytes: 0,
     etaSeconds: 0,
+    hashProgress: 0,
+    hashBytesPerSecond: 0,
+    hashEtaSeconds: 0,
     errorMessage: "",
     datasetUrl: params.datasetUrl,
     batchIndex,
@@ -317,7 +320,7 @@ export const useStore = create<AppState>((set, get) => ({
   speedHistory: new Array<number>(SPEED_SAMPLES).fill(0),
   diskUsage: null,
   diskReadHistory: new Array<number>(DISK_SAMPLES).fill(0),
-  appVersion: "5.12.26",
+  appVersion: "2.5.12.26",
   setupFiles: null,
   existingDataset: null,
   checkingDataset: false,
@@ -407,7 +410,7 @@ export const useStore = create<AppState>((set, get) => ({
 
       const window = getCurrentWindow();
       await window.onCloseRequested((event) => {
-        const busy = get().uploads.some((item) => ["queued", "uploading", "paused"].includes(item.status));
+        const busy = get().uploads.some((item) => ["queued", "hashing", "uploading", "paused"].includes(item.status));
         if (!busy) return;
         event.preventDefault();
         void window.hide();
@@ -862,7 +865,16 @@ export const useStore = create<AppState>((set, get) => ({
     set((state) => ({
       uploads: state.uploads.map((item) =>
         item.id === id && (item.status === "paused" || item.status === "failed")
-          ? { ...item, status: "queued" as UploadStatus, errorMessage: "" }
+          ? {
+              ...item,
+              status: "queued" as UploadStatus,
+              errorMessage: "",
+              progress: 0,
+              hashProgress: 0,
+              hashBytesPerSecond: 0,
+              hashEtaSeconds: 0,
+              activeFileName: undefined,
+            }
           : item,
       ),
     }));
@@ -898,6 +910,10 @@ export const useStore = create<AppState>((set, get) => ({
               status: "uploading" as UploadStatus,
               errorMessage: "",
               progress: 0,
+              hashProgress: 0,
+              hashBytesPerSecond: 0,
+              hashEtaSeconds: 0,
+              activeFileName: undefined,
               startedAt: Date.now(),
             }
           : item,
@@ -956,7 +972,7 @@ export const useStore = create<AppState>((set, get) => ({
         void api.getCheckpoints().then((checkpoints) => set({ checkpoints }));
       }
       const moreWork = get().uploads.some((item) =>
-        ["queued", "uploading", "paused"].includes(item.status),
+        ["queued", "hashing", "uploading", "paused"].includes(item.status),
       );
       if (!moreWork) {
         set({
@@ -1002,19 +1018,33 @@ export const useStore = create<AppState>((set, get) => ({
 
   applyProgress(payload) {
     const current = get().uploads.find((item) => item.id === payload.uploadId);
-    if (!current || current.status !== "uploading") return;
+    if (!current || !["uploading", "hashing"].includes(current.status)) return;
+    const hashing = payload.phase === "hashing";
+    const progress = Math.max(0, Math.min(100, payload.progress));
+    const fileName = payload.fileName?.trim() ? payload.fileName : undefined;
     set((state) => ({
-      uploads: state.uploads.map((item) =>
-        item.id === payload.uploadId
-          ? {
-              ...item,
-              progress: Math.max(0, Math.min(100, payload.progress)),
-              bytesPerSecond: payload.bytesPerSecond,
-              remainingBytes: payload.remainingBytes,
-              etaSeconds: payload.etaSeconds,
-            }
-          : item,
-      ),
+      uploads: state.uploads.map((item) => {
+        if (item.id !== payload.uploadId) return item;
+        if (hashing) {
+          return {
+            ...item,
+            status: "hashing" as UploadStatus,
+            hashProgress: Math.max(item.hashProgress, progress),
+            hashBytesPerSecond: payload.bytesPerSecond,
+            hashEtaSeconds: payload.etaSeconds,
+            ...(fileName ? { activeFileName: fileName } : {}),
+          };
+        }
+        return {
+          ...item,
+          status: "uploading" as UploadStatus,
+          progress,
+          bytesPerSecond: payload.bytesPerSecond,
+          remainingBytes: payload.remainingBytes,
+          etaSeconds: payload.etaSeconds,
+          ...(fileName ? { activeFileName: fileName } : {}),
+        };
+      }),
     }));
   },
 
