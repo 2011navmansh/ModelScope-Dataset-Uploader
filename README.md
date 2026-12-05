@@ -4,7 +4,7 @@
 >
 > Drop files, review the upload plan, pick a license, and watch live speed, progress, ETA and disk usage — while the Rust engine keeps commits safely below ModelScope's rate limit.
 
-[![Version](https://img.shields.io/badge/version-5.12.26-blue.svg)](https://github.com/2011navmansh/ModelScope-Dataset-Uploader/releases)
+[![Version](https://img.shields.io/badge/version-2.5.12.26-blue.svg)](https://github.com/2011navmansh/ModelScope-Dataset-Uploader/releases)
 [![Platform](https://img.shields.io/badge/platform-Windows%2010%2F11%20x64-lightgrey.svg)](https://github.com/2011navmansh/ModelScope-Dataset-Uploader/releases)
 [![Stack](https://img.shields.io/badge/stack-Tauri%202%20%C2%B7%20Rust%20%C2%B7%20React%2018-0a3a6b.svg)](#architecture)
 
@@ -75,7 +75,7 @@ The settings screen includes the new **Theme color** picker with eight presets a
 | | |
 | --- | --- |
 | **Application** | ModelScope Dataset Uploader |
-| **Version** | 5.12.26 |
+| **Version** | 2.5.12.26 |
 | **Platform** | Windows 10 / 11 (x64), plus a web UI via Vite |
 | **Built with** | Tauri 2 · Rust · React 18 · TypeScript · Tailwind CSS · Framer Motion · Zustand |
 | **Site** | `https://www.modelscope.ai` |
@@ -158,8 +158,8 @@ A **3 GB per-commit size cap** splits batches further so no single commit become
 
 Download the latest installer from [Releases](https://github.com/2011navmansh/ModelScope-Dataset-Uploader/releases):
 
-- `ModelScope Dataset Uploader_5.12.26_x64-setup.exe` — NSIS installer
-- `ModelScope Dataset Uploader_5.12.26_x64_en-US.msi` — MSI installer
+- `ModelScope Dataset Uploader_2.5.12_x64-setup.exe` — NSIS installer (app version v2.5.12.26)
+- `ModelScope Dataset Uploader_2.5.12_x64_en-US.msi` — MSI installer (app version v2.5.12.26)
 - `Portable.zip` — no-install portable build
 
 The NSIS and MSI installers place the application under `C:\Program Files\ModelScope Dataset Uploader` and register uninstall/update information in the Windows registry (HKLM). All user data stays in the AppData directory and is preserved across updates. The portable build only needs the WebView2 Runtime (preinstalled on Windows 11 and most Windows 10 installs).

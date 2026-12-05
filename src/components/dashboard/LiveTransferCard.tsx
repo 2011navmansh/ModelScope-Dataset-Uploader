@@ -12,9 +12,10 @@ export function LiveTransferCard() {
   const displaySpeed = useStore((state) => state.displaySpeed);
   const speedHistory = useStore((state) => state.speedHistory);
   const unit = useStore((state) => state.settings.SpeedUnit ?? "bytes");
-  const active = uploads.find((item) => item.status === "uploading");
+  const active = uploads.find((item) => ["hashing", "uploading"].includes(item.status));
+  const hashing = active?.status === "hashing";
   const completed = uploads.filter((item) => item.status === "completed").length;
-  const percent = active?.progress ?? 0;
+  const percent = active ? (hashing ? active.hashProgress : active.progress) : 0;
   const uploaded = active ? (active.fileSizeBytes * percent) / 100 : 0;
 
   return (
@@ -41,7 +42,9 @@ export function LiveTransferCard() {
           animate={{ opacity: 1, y: 0 }}
           className="mt-5 flex flex-1 flex-col"
         >
-          <p className="truncate text-[12px] font-medium text-ink">{active.fileName}</p>
+          <p className="truncate text-[12px] font-medium text-ink">
+            {active.activeFileName ?? active.fileName}
+          </p>
           <p className="mt-0.5 truncate font-mono text-[10px] text-faint">
             {active.namespace}/{active.datasetName} · {active.license}
           </p>
@@ -54,18 +57,18 @@ export function LiveTransferCard() {
               {formatSize(uploaded)} / {formatSize(active.fileSizeBytes)}
             </span>
           </div>
-          <Progress value={percent} className="mt-1.5" />
+          <Progress value={percent} tone={hashing ? "warning" : "accent"} className="mt-1.5" />
           <div className="mt-4 grid grid-cols-3 gap-3">
             <div>
               <p className="text-[10px] text-faint">Speed</p>
               <p className="mt-0.5 font-mono text-[14px] font-semibold tabular text-ink">
-                {formatSpeed(displaySpeed, unit)}
+                {formatSpeed(hashing ? active.hashBytesPerSecond : displaySpeed, unit)}
               </p>
             </div>
             <div>
               <p className="text-[10px] text-faint">Time left</p>
               <p className="mt-0.5 font-mono text-[14px] font-semibold tabular text-ink">
-                {formatEta(active.etaSeconds)}
+                {formatEta(hashing ? active.hashEtaSeconds : active.etaSeconds)}
               </p>
             </div>
             <div>
@@ -76,7 +79,8 @@ export function LiveTransferCard() {
             </div>
           </div>
           <div className="mt-auto flex items-center gap-1 pt-3 text-[10px] text-accent">
-            <Activity className="h-3 w-3" /> Streaming to ModelScope Hub
+            <Activity className="h-3 w-3" />{" "}
+            {hashing ? "Hashing file locally before upload" : "Streaming to ModelScope Hub"}
           </div>
         </motion.div>
       ) : (

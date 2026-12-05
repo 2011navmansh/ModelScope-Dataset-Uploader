@@ -42,6 +42,7 @@ const DEFAULT_SETTINGS: Settings = {
   SpeedUnit: "bytes",
 };
 
+const CLOSE_TO_TRAY_KEY = "msdu.closeToTray";
 const PROGRESS_INTERVAL_MS = 1000;
 const UPDATE_CHECK_INTERVAL_MS = 30 * 60 * 1000;
 const SPEED_SAMPLE_MS = 1000;
@@ -1026,10 +1027,11 @@ export const useStore = create<AppState>((set, get) => ({
       uploads: state.uploads.map((item) => {
         if (item.id !== payload.uploadId) return item;
         if (hashing) {
+          const sameFile = !!fileName && fileName === item.activeFileName;
           return {
             ...item,
             status: "hashing" as UploadStatus,
-            hashProgress: Math.max(item.hashProgress, progress),
+            hashProgress: sameFile && progress > 0 ? Math.max(item.hashProgress, progress) : progress,
             hashBytesPerSecond: payload.bytesPerSecond,
             hashEtaSeconds: payload.etaSeconds,
             ...(fileName ? { activeFileName: fileName } : {}),
@@ -1062,7 +1064,17 @@ export const useStore = create<AppState>((set, get) => ({
     set((state) => ({
       uploads: state.uploads.map((upload) =>
         upload.id === id
-          ? { ...upload, progress: 0, errorMessage: "", bytesPerSecond: 0, etaSeconds: 0 }
+          ? {
+              ...upload,
+              progress: 0,
+              errorMessage: "",
+              bytesPerSecond: 0,
+              etaSeconds: 0,
+              hashProgress: 0,
+              hashBytesPerSecond: 0,
+              hashEtaSeconds: 0,
+              activeFileName: undefined,
+            }
           : upload,
       ),
     }));

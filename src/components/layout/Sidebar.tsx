@@ -51,7 +51,7 @@ export function Sidebar() {
   const datasets = useStore((state) => state.datasets);
   const site = useStore((state) => state.session?.site ?? state.settings.Site);
 
-  const activeCount = uploads.filter((item) => item.status === "uploading").length;
+  const activeCount = uploads.filter((item) => ["hashing", "uploading"].includes(item.status)).length;
   const queuedCount = uploads.filter((item) => ["queued", "paused"].includes(item.status)).length;
   const completedCount = history.filter((entry) => entry.Status === 2).length;
   const uploadedBytes = history

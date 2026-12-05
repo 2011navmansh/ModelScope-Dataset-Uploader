@@ -1,12 +1,12 @@
 import { Copy, ExternalLink, FileText, Trash2 } from "lucide-react";
 
 import { useStore } from "../store";
-import { STATUS_LABEL, type UploadStatus } from "../types";
+import { STATUS_LABEL, STATUS_NUMBERS, type UploadStatus } from "../types";
 import { formatSize } from "../lib/format";
 import { Card, IconButton, StatusBadge } from "./ui";
 
 function statusOf(value: number): UploadStatus {
-  const entries = Object.entries({ queued: 0, uploading: 1, completed: 2, canceled: 3, paused: 4, failed: 5 });
+  const entries = Object.entries(STATUS_NUMBERS);
   const found = entries.find(([, number]) => number === value);
   return (found?.[0] as UploadStatus) ?? "failed";
 }

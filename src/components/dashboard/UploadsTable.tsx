@@ -38,7 +38,7 @@ function RowActions({ upload }: { upload: UploadItem }) {
   const cancelUploadById = useStore((state) => state.cancelUploadById);
   const removeUpload = useStore((state) => state.removeUpload);
 
-  const active = ["uploading", "queued"].includes(upload.status);
+  const active = ["hashing", "uploading", "queued"].includes(upload.status);
   const terminal = ["completed", "canceled", "failed"].includes(upload.status);
 
   return (
@@ -100,7 +100,7 @@ export function UploadsTable() {
         upload.namespace.toLowerCase().includes(query);
       const matchesFilter =
         filter === "all" ||
-        (filter === "active" && ["queued", "uploading", "paused"].includes(upload.status)) ||
+        (filter === "active" && ["queued", "hashing", "uploading", "paused"].includes(upload.status)) ||
         (filter === "finished" && ["completed", "failed", "canceled"].includes(upload.status));
       return matchesQuery && matchesFilter;
     });
@@ -199,7 +199,7 @@ export function UploadsTable() {
                 const tone: "accent" | "success" | "danger" | "warning" =
                   upload.status === "failed"
                     ? "danger"
-                    : upload.status === "paused"
+                    : upload.status === "paused" || upload.status === "hashing"
                       ? "warning"
                       : upload.status === "completed"
                         ? "success"
@@ -237,6 +237,14 @@ export function UploadsTable() {
                     </td>
                     <td className="px-4 py-3">
                       <StatusBadge status={upload.status} />
+                      {upload.activeFileName && ["hashing", "uploading"].includes(upload.status) && (
+                        <p
+                          className="mt-1 max-w-[180px] truncate font-mono text-[9px] text-muted"
+                          title={upload.activeFileName}
+                        >
+                          {upload.status === "hashing" ? "Hashing" : "Uploading"}: {upload.activeFileName}
+                        </p>
+                      )}
                       {upload.errorMessage && (
                         <p className="mt-1 max-w-[180px] truncate text-[10px] text-danger" title={upload.errorMessage}>
                           {upload.errorMessage}
@@ -244,18 +252,36 @@ export function UploadsTable() {
                       )}
                     </td>
                     <td className="px-4 py-3">
-                      <div className="flex w-[132px] items-center gap-2">
-                        <Progress value={upload.progress} tone={tone} className="flex-1" />
-                        <span className="w-8 text-right font-mono text-[10px] tabular text-muted">
-                          {Math.round(upload.progress)}%
-                        </span>
+                      <div className="flex w-[168px] flex-col gap-1.5">
+                        {upload.hashProgress > 0 && (
+                          <div className="flex items-center gap-2">
+                            <span className="w-7 shrink-0 font-mono text-[9px] uppercase text-warning">hash</span>
+                            <Progress value={upload.hashProgress} tone="warning" className="flex-1" />
+                            <span className="w-8 text-right font-mono text-[10px] tabular text-warning">
+                              {Math.round(upload.hashProgress)}%
+                            </span>
+                          </div>
+                        )}
+                        <div className="flex items-center gap-2">
+                          <span className="w-7 shrink-0 font-mono text-[9px] uppercase text-faint">up</span>
+                          <Progress value={upload.progress} tone={tone} className="flex-1" />
+                          <span className="w-8 text-right font-mono text-[10px] tabular text-muted">
+                            {Math.round(upload.progress)}%
+                          </span>
+                        </div>
                       </div>
                     </td>
                     <td className="px-4 py-3 font-mono text-[11px] tabular text-muted">
-                      {formatSpeed(upload.bytesPerSecond, speedUnit)}
+                      {upload.status === "hashing" ? (
+                        <span className="text-warning">{formatSpeed(upload.hashBytesPerSecond, speedUnit)}</span>
+                      ) : (
+                        formatSpeed(upload.bytesPerSecond, speedUnit)
+                      )}
                     </td>
                     <td className="px-4 py-3 font-mono text-[11px] tabular text-muted">
-                      {formatEta(upload.etaSeconds)}
+                      {upload.status === "hashing"
+                        ? formatEta(upload.hashEtaSeconds)
+                        : formatEta(upload.etaSeconds)}
                     </td>
                     <td className="px-4 py-3">
                       <RowActions upload={upload} />

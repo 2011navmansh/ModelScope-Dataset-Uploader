@@ -59,7 +59,7 @@ export function TitleBar() {
           Dataset Uploader
         </span>
         <span data-tauri-drag-region className="ml-1 rounded border border-line px-1.5 py-0.5 font-mono text-[9px] text-faint">
-          {appVersion}
+          v{appVersion}
         </span>
       </div>
 

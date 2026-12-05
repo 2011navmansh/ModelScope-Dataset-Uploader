@@ -41,7 +41,7 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    const busy = uploads.some((item) => ["uploading", "queued", "paused"].includes(item.status));
+    const busy = uploads.some((item) => ["hashing", "uploading", "queued", "paused"].includes(item.status));
     const warnOnUnload = (event: BeforeUnloadEvent) => {
       if (!busy) return;
       event.preventDefault();

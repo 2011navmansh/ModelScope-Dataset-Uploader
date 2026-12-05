@@ -207,6 +207,7 @@ export function SectionHeading({
 
 const statusStyles: Record<UploadStatus, string> = {
   queued: "border-line bg-raised text-muted",
+  hashing: "border-warning/25 bg-warning/10 text-warning",
   uploading: "border-accent/25 bg-accent-soft text-accent",
   completed: "border-success/25 bg-success/10 text-success",
   canceled: "border-line bg-raised text-faint",
@@ -225,7 +226,11 @@ export function StatusBadge({ status }: { status: UploadStatus }) {
       <span
         className={cn(
           "h-1.5 w-1.5 rounded-full",
-          status === "uploading" ? "animate-pulse bg-accent" : "bg-current",
+          status === "uploading"
+            ? "animate-pulse bg-accent"
+            : status === "hashing"
+              ? "animate-pulse bg-warning"
+              : "bg-current",
         )}
       />
       {STATUS_LABEL[status]}
