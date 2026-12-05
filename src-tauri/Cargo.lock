@@ -2363,7 +2363,7 @@ dependencies = [
 
 [[package]]
 name = "modelscope-dataset-uploader"
-version = "2.5.12"
+version = "3.5.12"
 dependencies = [
  "base64 0.22.1",
  "chrono",

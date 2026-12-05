@@ -1,6 +1,6 @@
 [package]
 name = "modelscope-dataset-uploader"
-version = "2.5.12"
+version = "3.5.12"
 description = "ModelScope Dataset Uploader - fast public dataset uploads"
 authors = ["Navmansh sen"]
 edition = "2021"

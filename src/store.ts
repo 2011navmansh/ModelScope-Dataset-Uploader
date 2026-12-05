@@ -325,7 +325,7 @@ export const useStore = create<AppState>((set, get) => ({
   speedHistory: new Array<number>(SPEED_SAMPLES).fill(0),
   diskUsage: null,
   diskReadHistory: new Array<number>(DISK_SAMPLES).fill(0),
-  appVersion: "2.5.12.26",
+  appVersion: "3.5.12.26",
   setupFiles: null,
   existingDataset: null,
   checkingDataset: false,
