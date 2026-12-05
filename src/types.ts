@@ -1,5 +1,6 @@
 export type UploadStatus =
   | "queued"
+  | "hashing"
   | "uploading"
   | "completed"
   | "canceled"
@@ -150,6 +151,10 @@ export interface UploadItem {
   bytesPerSecond: number;
   remainingBytes: number;
   etaSeconds: number;
+  hashProgress: number;
+  hashBytesPerSecond: number;
+  hashEtaSeconds: number;
+  activeFileName?: string;
   errorMessage: string;
   startedAt?: number;
   datasetUrl: string;
@@ -164,6 +169,8 @@ export interface UploadItem {
 
 export interface UploadProgressPayload {
   uploadId: string;
+  phase?: string;
+  fileName?: string;
   progress: number;
   bytesPerSecond: number;
   remainingBytes: number;
@@ -199,6 +206,7 @@ export const STATUS_NUMBERS: Record<UploadStatus, number> = {
   canceled: 3,
   paused: 4,
   failed: 5,
+  hashing: 6,
 };
 
 export const STATUS_LABEL: Record<UploadStatus, string> = {
@@ -208,6 +216,7 @@ export const STATUS_LABEL: Record<UploadStatus, string> = {
   canceled: "Canceled",
   paused: "Paused",
   failed: "Failed",
+  hashing: "Hashing",
 };
 
 export const SITES = [{ label: "modelscope.ai", value: "https://www.modelscope.ai" }];

@@ -142,8 +142,34 @@ fn emit(
     eta: f64,
     cancelled: bool,
 ) {
+    emit_phase(
+        channel,
+        upload_id,
+        "uploading",
+        "",
+        progress,
+        bytes_per_second,
+        remaining,
+        eta,
+        cancelled,
+    );
+}
+
+fn emit_phase(
+    channel: &Channel<UploadProgress>,
+    upload_id: &str,
+    phase: &str,
+    file_name: &str,
+    progress: f64,
+    bytes_per_second: f64,
+    remaining: u64,
+    eta: f64,
+    cancelled: bool,
+) {
     let _ = channel.send(UploadProgress {
         upload_id: upload_id.to_string(),
+        phase: phase.to_string(),
+        file_name: file_name.to_string(),
         progress,
         bytes_per_second,
         remaining_bytes: remaining,
@@ -331,21 +357,63 @@ async fn open_stream_file(path: &str) -> std::io::Result<tokio::fs::File> {
     tokio::fs::File::open(path).await
 }
 
-async fn compute_sha256(path: &str) -> Result<String, String> {
+async fn compute_sha256(
+    path: &str,
+    channel: Option<&Channel<UploadProgress>>,
+    upload_id: &str,
+    file_name: &str,
+) -> Result<String, String> {
     let path = path.to_string();
+    let channel = channel.cloned();
+    let id = upload_id.to_string();
+    let name = file_name.to_string();
     tokio::task::spawn_blocking(move || {
         use std::io::Read;
         let mut file = open_read_file(&path)
             .map_err(|e| format!("Could not open {}: {}", path, e))?;
+        let total = file.metadata().map(|meta| meta.len()).unwrap_or(0);
         let mut hasher = Sha256::new();
         let mut buffer = vec![0u8; HASH_BUFFER_SIZE];
+        let mut hashed: u64 = 0;
+        let mut window: u64 = 0;
+        let mut last_report = Instant::now();
+        if let Some(channel) = &channel {
+            emit_phase(channel, &id, "hashing", &name, 0.0, 0.0, total, 0.0, false);
+        }
         loop {
             let read = file.read(&mut buffer).map_err(|e| e.to_string())?;
             if read == 0 {
                 break;
             }
+            hashed = hashed.saturating_add(read as u64);
+            window = window.saturating_add(read as u64);
             crate::disk_usage::record_read(&path, read);
             hasher.update(&buffer[..read]);
+
+            let now = Instant::now();
+            let seconds = now.duration_since(last_report).as_secs_f64();
+            if seconds >= PROGRESS_INTERVAL || hashed >= total {
+                if let Some(channel) = &channel {
+                    let bytes_per_second = if seconds > 0.0 { window as f64 / seconds } else { 0.0 };
+                    let remaining = total.saturating_sub(hashed);
+                    emit_phase(
+                        channel,
+                        &id,
+                        "hashing",
+                        &name,
+                        hashed as f64 * 100.0 / total.max(1) as f64,
+                        bytes_per_second,
+                        remaining,
+                        if bytes_per_second > 0.0 { remaining as f64 / bytes_per_second } else { 0.0 },
+                        false,
+                    );
+                }
+                last_report = now;
+                window = 0;
+            }
+        }
+        if let Some(channel) = &channel {
+            emit_phase(channel, &id, "hashing", &name, 100.0, 0.0, 0, 0.0, false);
         }
         Ok(format!("{:x}", hasher.finalize()))
     })
@@ -355,7 +423,13 @@ async fn compute_sha256(path: &str) -> Result<String, String> {
 
 /// Returns the cached SHA-256 when path, size and modified time are unchanged.
 /// Otherwise hashes the file once and remembers the result for retries.
-async fn hash_for_file(path: &str, cache: &HashCache) -> Result<String, String> {
+async fn hash_for_file(
+    path: &str,
+    cache: &HashCache,
+    channel: Option<&Channel<UploadProgress>>,
+    upload_id: &str,
+    file_name: &str,
+) -> Result<String, String> {
     let meta = tokio::fs::metadata(path)
         .await
         .map_err(|e| format!("Could not read {}: {}", path, e))?;
@@ -370,12 +444,15 @@ async fn hash_for_file(path: &str, cache: &HashCache) -> Result<String, String> 
     if let Ok(cache) = cache.lock() {
         if let Some(entry) = cache.get(path) {
             if entry.size == size && entry.modified == modified && !entry.sha256.is_empty() {
+                if let Some(channel) = channel {
+                    emit_phase(channel, upload_id, "hashing", file_name, 100.0, 0.0, 0, 0.0, false);
+                }
                 return Ok(entry.sha256.clone());
             }
         }
     }
 
-    let sha = compute_sha256(path).await?;
+    let sha = compute_sha256(path, channel, upload_id, file_name).await?;
     if let Ok(mut cache) = cache.lock() {
         cache.insert(
             path.to_string(),
@@ -1226,7 +1303,7 @@ pub async fn upload_file(
         (None, None)
     };
     let sha = if lfs {
-        hash_for_file(file_path, hashes).await?
+        hash_for_file(file_path, hashes, Some(&channel), upload_id, file_name).await?
     } else {
         String::new()
     };
@@ -1350,7 +1427,7 @@ pub async fn upload_batch(
 
         let lfs = uses_lfs(&file.name, file.size);
         let sha = if lfs {
-            hash_for_file(&file.path, hashes).await?
+            hash_for_file(&file.path, hashes, Some(&channel), upload_id, &file.name).await?
         } else {
             String::new()
         };

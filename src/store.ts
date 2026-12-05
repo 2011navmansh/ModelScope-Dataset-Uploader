@@ -61,6 +61,10 @@ let initialized = false;
 
 /** Applies upload telemetry at most once per second, never per animation frame. */
 function scheduleProgress(payload: UploadProgressPayload) {
+  if (payload.phase === "hashing" && payload.progress >= 100) {
+    useStore.getState().applyProgress(payload);
+    return;
+  }
   pendingProgress = payload;
   if (progressTimer) return;
   const wait = Math.max(0, PROGRESS_INTERVAL_MS - (Date.now() - lastProgressAt));

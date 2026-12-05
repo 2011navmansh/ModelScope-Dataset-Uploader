@@ -205,6 +205,9 @@ pub struct UploadCheckpoint {
 pub struct UploadProgress {
     #[serde(rename = "uploadId")]
     pub upload_id: String,
+    pub phase: String,
+    #[serde(rename = "fileName")]
+    pub file_name: String,
     pub progress: f64,
     #[serde(rename = "bytesPerSecond")]
     pub bytes_per_second: f64,
