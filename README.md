@@ -93,7 +93,7 @@ The settings screen includes the new **Theme color** picker with eight presets a
 
 ### Window and tray
 - Opens maximized on every launch and reopens maximized from the system tray.
-- Closing the window hides it to the tray automatically while a transfer is queued, paused or uploading so uploads keep running; when idle, closing the window quits the app. No setting needed.
+- Closing the window always quits the app by default, even while a transfer is running. Enable **Close to tray during uploads** in Settings if you want a queued, hashing, paused or uploading transfer to keep running in the background instead — the window then hides to the tray and the tray menu can quit the app.
 - **F5** and **Ctrl/Cmd+R** are blocked, and the app warns before unloading while a job is queued, paused or uploading, so an accidental refresh cannot interrupt a transfer.
 
 ### Appearance

@@ -91,6 +91,7 @@ export const api = {
   }) => invoke<DatasetLookup>("inspect_dataset", params),
 
   appVersion: () => invoke<string>("app_version"),
+  forceExit: () => invoke<void>("force_exit"),
   checkForUpdate: () => invoke<UpdateInfo>("check_for_update"),
   installUpdate: (info: UpdateInfo) => invoke<void>("download_and_install_update", { info }),
 

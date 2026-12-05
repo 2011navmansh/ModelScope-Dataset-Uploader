@@ -3,6 +3,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { Copy, Eye, EyeOff, Globe2, Minus, Search, Square, X } from "lucide-react";
 
 import { useStore } from "../../store";
+import { api } from "../../lib/api";
 import { isTauri } from "../../lib/tauri";
 import { BrandMark } from "./Brand";
 
@@ -42,7 +43,11 @@ export function TitleBar() {
     if (!isTauri()) return;
     const handle = getCurrentWindow();
     if (action === "minimize") void handle.minimize();
-    if (action === "close") void handle.close();
+    if (action === "close") {
+      void api.forceExit().catch(() => {
+        void handle.destroy();
+      });
+    }
     if (action === "maximize") {
       void handle.toggleMaximize().then(() => handle.isMaximized().then(setMaximized));
     }
@@ -105,24 +110,39 @@ export function TitleBar() {
         {new URL(site).hostname.replace("www.", "")}
       </div>
 
-      <div className="flex items-center">
+      <div className="titlebar-controls flex items-center">
         {[
-          { label: "Minimize", icon: <Minus className="h-3.5 w-3.5" />, action: () => windowAction("minimize") },
+          {
+            label: "Minimize",
+            title: "Minimize",
+            icon: <Minus className="h-3.5 w-3.5" />,
+            action: () => windowAction("minimize"),
+            danger: false,
+          },
           {
             label: maximized ? "Restore" : "Maximize",
+            title: maximized ? "Restore" : "Maximize",
             icon: maximized ? <Copy className="h-3 w-3" /> : <Square className="h-3 w-3" />,
             action: () => windowAction("maximize"),
+            danger: false,
           },
-          { label: "Close", icon: <X className="h-3.5 w-3.5" />, action: () => windowAction("close") },
+          {
+            label: "Close",
+            title: "Close",
+            icon: <X className="h-3.5 w-3.5" />,
+            action: () => windowAction("close"),
+            danger: true,
+          },
         ].map((control) => (
           <button
             key={control.label}
             type="button"
-            title={control.label}
+            title={control.title}
             aria-label={control.label}
+            onMouseDown={(event) => event.stopPropagation()}
             onClick={control.action}
-            className={`flex h-8 w-10 items-center justify-center text-muted transition-colors ${
-              control.label === "Close" ? "hover:bg-danger hover:text-white" : "hover:bg-raised hover:text-ink"
+            className={`titlebar-controls flex h-8 w-10 items-center justify-center text-muted transition-colors ${
+              control.danger ? "hover:bg-danger hover:text-white" : "hover:bg-raised hover:text-ink"
             }`}
           >
             {control.icon}

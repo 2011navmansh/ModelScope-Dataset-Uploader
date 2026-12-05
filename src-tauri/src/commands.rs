@@ -414,3 +414,15 @@ pub fn record_dataset(app: AppHandle, dataset: SavedDataset) -> Result<Vec<Saved
     persistence::save_datasets(&app, &datasets);
     Ok(datasets)
 }
+
+/// Terminates the process directly. `AppHandle::exit` can stall on the
+/// command thread while the tray and close-request handler are still alive,
+/// so the process is killed from a side thread.
+#[tauri::command]
+pub fn force_exit(app: AppHandle) {
+    std::thread::spawn(move || {
+        app.exit(0);
+        std::thread::sleep(std::time::Duration::from_millis(300));
+        std::process::exit(0);
+    });
+}

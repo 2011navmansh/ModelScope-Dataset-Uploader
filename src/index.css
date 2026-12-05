@@ -78,6 +78,10 @@
   [data-tauri-drag-region] {
     user-select: none;
   }
+  .titlebar-controls {
+    -webkit-app-region: no-drag;
+    app-region: no-drag;
+  }
   ::-webkit-scrollbar {
     width: 10px;
     height: 10px;
