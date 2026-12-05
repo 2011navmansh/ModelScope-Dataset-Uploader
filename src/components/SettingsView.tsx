@@ -101,6 +101,8 @@ export function SettingsView() {
   const saveSettings = useStore((state) => state.saveSettings);
   const privacyMode = useStore((state) => state.privacyMode);
   const togglePrivacy = useStore((state) => state.togglePrivacy);
+  const closeToTray = useStore((state) => state.closeToTray);
+  const setCloseToTray = useStore((state) => state.setCloseToTray);
   const logout = useStore((state) => state.logout);
   const update = useStore((state) => state.update);
   const checkingUpdate = useStore((state) => state.checkingUpdate);
@@ -189,6 +191,14 @@ export function SettingsView() {
               <p className="mt-0.5 text-[10px] text-muted">Hide tokens in the interface</p>
             </div>
             <Toggle on={privacyMode} onChange={togglePrivacy} label="Privacy mode" />
+          </div>
+
+          <div className="mt-2 flex items-center justify-between rounded-lg border border-line bg-canvas px-3 py-2.5">
+            <div>
+              <p className="text-[11px] font-medium text-ink">Close to tray during uploads</p>
+              <p className="mt-0.5 text-[10px] text-muted">Keep transfers running in the background when you close the window</p>
+            </div>
+            <Toggle on={closeToTray} onChange={() => setCloseToTray(!closeToTray)} label="Close to tray" />
           </div>
 
           <div className="mt-2 flex items-center justify-between rounded-lg border border-line bg-canvas px-3 py-2.5">

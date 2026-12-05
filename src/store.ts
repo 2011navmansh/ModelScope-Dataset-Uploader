@@ -218,6 +218,8 @@ interface AppState {
   theme: "dark" | "light";
   accentColor: string;
   privacyMode: boolean;
+  /** Opt-in: keep transfers running in the tray when the window is closed. */
+  closeToTray: boolean;
   searchQuery: string;
   dragging: boolean;
   signingIn: boolean;
@@ -253,6 +255,7 @@ interface AppState {
   setTheme: (theme: "dark" | "light") => void;
   setAccentColor: (color: string) => void;
   togglePrivacy: () => void;
+  setCloseToTray: (enabled: boolean) => void;
 
   loginWithToken: (token: string, site: string) => Promise<void>;
   switchAccount: (account: SavedAccount) => Promise<void>;
@@ -313,6 +316,7 @@ export const useStore = create<AppState>((set, get) => ({
   theme: "dark",
   accentColor: localStorage.getItem("msdu.accent") ?? "",
   privacyMode: localStorage.getItem("msdu.privacy") !== "off",
+  closeToTray: localStorage.getItem(CLOSE_TO_TRAY_KEY) === "on",
   searchQuery: "",
   dragging: false,
   signingIn: false,
@@ -411,6 +415,9 @@ export const useStore = create<AppState>((set, get) => ({
 
       const window = getCurrentWindow();
       await window.onCloseRequested((event) => {
+        // Closing must always work by default. Only keep the window alive when
+        // the user explicitly opted into background transfers via the tray.
+        if (!get().closeToTray) return;
         const busy = get().uploads.some((item) => ["queued", "hashing", "uploading", "paused"].includes(item.status));
         if (!busy) return;
         event.preventDefault();
@@ -468,6 +475,10 @@ export const useStore = create<AppState>((set, get) => ({
     const privacyMode = !get().privacyMode;
     localStorage.setItem("msdu.privacy", privacyMode ? "on" : "off");
     set({ privacyMode });
+  },
+  setCloseToTray: (enabled) => {
+    localStorage.setItem(CLOSE_TO_TRAY_KEY, enabled ? "on" : "off");
+    set({ closeToTray: enabled });
   },
 
   async loginWithToken(token, site) {
