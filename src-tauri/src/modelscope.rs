@@ -1616,16 +1616,28 @@ pub async fn inspect_dataset(
     })
 }
 
+fn dataset_field(item: &Value, keys: &[&str]) -> String {
+    first_key(item, keys)
+        .and_then(|value| value.as_str())
+        .unwrap_or("")
+        .to_string()
+}
+
 /// Lists every dataset owned by the signed-in account, with real file counts
-/// and sizes (generated metadata files excluded by `dataset_stats`).
-pub async fn list_account_datasets(
+/// and sizes (generated metadata files excluded by `dataset_stats`). Progress
+/// is reported after each dataset so the UI can show a determinate sync bar.
+pub async fn list_account_datasets<F>(
     token: &str,
     site: &str,
     owner: &str,
-) -> Result<Vec<CloudDataset>, String> {
+    on_progress: F,
+) -> Result<Vec<CloudDataset>, String>
+where
+    F: Fn(usize, usize, &str) + Send + Sync,
+{
     let base = normalize_site(site)?;
     let client = api_client(token)?;
-    let mut result = Vec::new();
+    let mut listed: Vec<Value> = Vec::new();
 
     for page in 1..=20u32 {
         let page_number = page.to_string();
@@ -1647,50 +1659,53 @@ pub async fn list_account_datasets(
             .and_then(|value| value.as_array())
             .cloned()
             .unwrap_or_default();
+        let page_count = datasets.len();
 
-        for item in &datasets {
-            let value = |keys: &[&str]| -> String {
-                first_key(&item, keys)
-                    .and_then(|v| v.as_str())
-                    .unwrap_or("")
-                    .to_string()
-            };
-            let name = value(&["repo_name", "name", "Name", "RepoName"]);
-            if name.is_empty() {
-                continue;
+        for item in datasets {
+            if !dataset_field(&item, &["repo_name", "name", "Name", "RepoName"]).is_empty() {
+                listed.push(item);
             }
-            let dataset_owner = {
-                let found = value(&["owner", "Owner", "namespace", "Namespace"]);
-                if found.is_empty() { owner.to_string() } else { found }
-            };
-            let id = value(&["id", "Id"]);
-            let license = value(&["license", "License"]);
-            let stats = dataset_stats(token, site, &dataset_owner, &name)
-                .await
-                .unwrap_or(DatasetStats {
-                    file_count: 0,
-                    total_bytes: 0,
-                });
-            result.push(CloudDataset {
-                id: if id.is_empty() {
-                    format!("{}/{}", dataset_owner, name)
-                } else {
-                    id
-                },
-                name: name.clone(),
-                owner: dataset_owner.clone(),
-                license,
-                url: format!("{}/datasets/{}/{}/files", base, dataset_owner, name),
-                site: base.clone(),
-                file_count: stats.file_count,
-                total_bytes: stats.total_bytes,
-                created_at: value(&["created_at", "CreatedAt", "createdAt", "gmt_create"]),
-            });
         }
 
-        if datasets.len() < 50 {
+        if page_count < 50 {
             break;
         }
+    }
+
+    let total = listed.len();
+    on_progress(0, total, "Reading dataset list");
+    let mut result = Vec::with_capacity(total);
+    for (index, item) in listed.iter().enumerate() {
+        let value = |keys: &[&str]| -> String { dataset_field(item, keys) };
+        let name = value(&["repo_name", "name", "Name", "RepoName"]);
+        let dataset_owner = {
+            let found = value(&["owner", "Owner", "namespace", "Namespace"]);
+            if found.is_empty() { owner.to_string() } else { found }
+        };
+        let id = value(&["id", "Id"]);
+        let license = value(&["license", "License"]);
+        let stats = dataset_stats(token, site, &dataset_owner, &name)
+            .await
+            .unwrap_or(DatasetStats {
+                file_count: 0,
+                total_bytes: 0,
+            });
+        result.push(CloudDataset {
+            id: if id.is_empty() {
+                format!("{}/{}", dataset_owner, name)
+            } else {
+                id
+            },
+            name: name.clone(),
+            owner: dataset_owner.clone(),
+            license,
+            url: format!("{}/datasets/{}/{}/files", base, dataset_owner, name),
+            site: base.clone(),
+            file_count: stats.file_count,
+            total_bytes: stats.total_bytes,
+            created_at: value(&["created_at", "CreatedAt", "createdAt", "gmt_create"]),
+        });
+        on_progress(index + 1, total, &name);
     }
     Ok(result)
 }

@@ -15,6 +15,7 @@ import {
   type AuthSession,
   type BatchFile,
   type DatasetLookup,
+  type DatasetSyncProgress,
   type DiskUsage,
   type HistoryEntry,
   type SavedAccount,
@@ -240,6 +241,8 @@ interface AppState {
   windowMinimized: boolean;
   /** True once every dataset on the account has been read from ModelScope. */
   cloudSynced: boolean;
+  /** Live progress of the account dataset sync. */
+  syncProgress: DatasetSyncProgress | null;
   /** Opt-in: keep transfers running in the tray when the window is closed. */
   closeToTray: boolean;
   searchQuery: string;
@@ -342,6 +345,7 @@ export const useStore = create<AppState>((set, get) => ({
   privacyMode: localStorage.getItem("msdu.privacy") !== "off",
   windowMinimized: false,
   cloudSynced: false,
+  syncProgress: null,
   closeToTray: localStorage.getItem(CLOSE_TO_TRAY_KEY) === "on",
   searchQuery: "",
   dragging: false,
@@ -439,6 +443,9 @@ export const useStore = create<AppState>((set, get) => ({
     if (isTauri()) {
       await listen<{ paths: string[] }>("msdu-open-files", (event) => {
         if (event.payload?.paths?.length) void get().addFilesFromPaths(event.payload.paths);
+      });
+      await listen<DatasetSyncProgress>("msdu-dataset-sync-progress", (event) => {
+        set({ syncProgress: event.payload });
       });
 
       const window = getCurrentWindow();
@@ -590,7 +597,7 @@ export const useStore = create<AppState>((set, get) => ({
 
   logout() {
     lastCloudSyncKey = "";
-    set({ session: null, uploads: [], success: null, cloudSynced: false });
+    set({ session: null, uploads: [], success: null, cloudSynced: false, syncProgress: null });
   },
 
   async openFilePicker() {
@@ -886,7 +893,12 @@ export const useStore = create<AppState>((set, get) => ({
     if (!force && key === lastCloudSyncKey && now - lastCloudSyncAt < ACCOUNT_SYNC_CACHE_MS) return;
     lastCloudSyncKey = key;
     lastCloudSyncAt = now;
-    set({ syncingDatasets: true, syncError: "", cloudSynced: false });
+    set({
+      syncingDatasets: true,
+      syncError: "",
+      cloudSynced: false,
+      syncProgress: { completed: 0, total: 0, phase: "Connecting to ModelScope…" },
+    });
     try {
       const cloud = await api.listAccountDatasets({
         token: session.token,
@@ -905,9 +917,11 @@ export const useStore = create<AppState>((set, get) => ({
         CreatedAt: item.createdAt || new Date().toISOString(),
       }));
       await api.saveDatasets(datasets);
-      set({ datasets, syncingDatasets: false, cloudSynced: true });
+      set({ datasets, syncingDatasets: false, cloudSynced: true, syncProgress: null });
     } catch (error) {
-      set({ syncingDatasets: false, syncError: errorMessage(error) });
+      const message = errorMessage(error);
+      set({ syncingDatasets: false, syncError: message, syncProgress: null });
+      if (force) get().addToast("Sync failed", message);
     }
   },
 

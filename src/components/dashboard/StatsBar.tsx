@@ -1,11 +1,11 @@
 import { useMemo } from "react";
 import { motion } from "framer-motion";
-import { Database, HardDrive } from "lucide-react";
+import { Database, HardDrive, Loader2, RefreshCw } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 
 import { useStore } from "../../store";
 import { accountTotals, formatStorage } from "../../lib/format";
-import { Card } from "../ui";
+import { Card, Progress } from "../ui";
 import { DiskUsageCard } from "./DiskUsageCard";
 import { Sparkline } from "./Sparkline";
 import { TotalSpeedCard } from "./TotalSpeedCard";
@@ -24,7 +24,12 @@ export function StatsBar() {
   const syncing = useStore((state) => state.syncingDatasets);
   const syncError = useStore((state) => state.syncError);
   const cloudSynced = useStore((state) => state.cloudSynced);
+  const syncProgress = useStore((state) => state.syncProgress);
+  const syncCloudDatasets = useStore((state) => state.syncCloudDatasets);
   const totals = useMemo(() => accountTotals(datasets), [datasets]);
+  const syncPercent = syncProgress?.total
+    ? Math.round((syncProgress.completed / syncProgress.total) * 100)
+    : 0;
 
   const datasetsNote = syncing
     ? "Reading your ModelScope account…"
@@ -82,8 +87,37 @@ export function StatsBar() {
   );
 
   return (
-    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-      {metrics.map((metric, index) => renderMetric(metric, index))}
+    <div>
+      <div className="mb-2 flex items-center justify-between gap-3 px-0.5">
+        <span className="text-[10px] text-faint">Account-wide data · synced from ModelScope</span>
+        <button
+          type="button"
+          onClick={() => void syncCloudDatasets(true)}
+          disabled={syncing}
+          title="Refresh dataset count and total size from your ModelScope account"
+          className="inline-flex h-7 items-center gap-1.5 rounded-md border border-line bg-panel px-2.5 text-[10px] text-muted transition-colors hover:text-accent disabled:opacity-60"
+        >
+          {syncing ? <Loader2 className="h-3 w-3 animate-spin" /> : <RefreshCw className="h-3 w-3" />}
+          {syncing ? "Syncing…" : "Sync now"}
+        </button>
+      </div>
+
+      {syncing && (
+        <div className="mb-2 rounded-xl border border-line bg-panel px-3 py-2">
+          <div className="flex items-center justify-between gap-3 text-[10px] text-muted">
+            <span className="truncate">
+              {syncProgress?.total
+                ? `${syncProgress.completed}/${syncProgress.total} datasets · ${syncProgress.phase}`
+                : (syncProgress?.phase ?? "Connecting to ModelScope…")}
+            </span>
+            <span className="font-mono tabular text-ink">{syncProgress?.total ? `${syncPercent}%` : "…"}</span>
+          </div>
+          <Progress value={syncProgress?.total ? syncPercent : 5} className="mt-1.5" />
+        </div>
+      )}
+
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        {metrics.map((metric, index) => renderMetric(metric, index))}
       <motion.div
         key="total-speed"
         initial={{ opacity: 0, y: 8 }}
@@ -100,6 +134,7 @@ export function StatsBar() {
       >
         <DiskUsageCard />
       </motion.div>
+      </div>
     </div>
   );
 }

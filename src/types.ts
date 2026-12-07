@@ -92,6 +92,12 @@ export interface DatasetStats {
   totalBytes: number;
 }
 
+export interface DatasetSyncProgress {
+  completed: number;
+  total: number;
+  phase: string;
+}
+
 export interface DiskUsage {
   drive: string;
   readBytesPerSecond: number;

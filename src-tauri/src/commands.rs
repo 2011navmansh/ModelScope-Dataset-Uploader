@@ -6,15 +6,15 @@ use std::{
     },
 };
 
-use tauri::{ipc::Channel, AppHandle, State};
+use tauri::{ipc::Channel, AppHandle, Emitter, State};
 
 use crate::{
     batching,
     modelscope,
     models::{
-        AppSettings, AuthSession, BatchFile, CloudDataset, DatasetLookup, DatasetStats, SavedAccount,
-        SavedDataset,
-        UploadCheckpoint, UploadHistoryEntry, UploadPlan, UploadProgress,
+        AppSettings, AuthSession, BatchFile, CloudDataset, DatasetLookup, DatasetStats,
+        DatasetSyncProgress, SavedAccount, SavedDataset, UploadCheckpoint, UploadHistoryEntry,
+        UploadPlan, UploadProgress,
     },
     persistence,
 };
@@ -261,11 +261,22 @@ pub fn expand_paths(paths: Vec<String>) -> Result<Vec<String>, String> {
 /// Pulls all datasets from the signed-in ModelScope account.
 #[tauri::command]
 pub async fn list_account_datasets(
+    app: AppHandle,
     token: String,
     site: String,
     owner: String,
 ) -> Result<Vec<CloudDataset>, String> {
-    modelscope::list_account_datasets(&token, &site, &owner)
+    let emit = |completed: usize, total: usize, phase: &str| {
+        let _ = app.emit(
+            "msdu-dataset-sync-progress",
+            DatasetSyncProgress {
+                completed,
+                total,
+                phase: phase.to_string(),
+            },
+        );
+    };
+    modelscope::list_account_datasets(&token, &site, &owner, emit)
         .await
         .map_err(clean)
 }
