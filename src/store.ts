@@ -905,6 +905,15 @@ export const useStore = create<AppState>((set, get) => ({
         site: session.site,
         owner: session.login,
       });
+      if (!cloud.length && get().datasets.some((item) => item.TotalBytes > 0)) {
+        set({
+          syncingDatasets: false,
+          cloudSynced: false,
+          syncError: "ModelScope returned no datasets; showing saved account data",
+          syncProgress: null,
+        });
+        return;
+      }
       const datasets: SavedDataset[] = cloud.map((item) => ({
         Id: item.id,
         Name: item.name,
