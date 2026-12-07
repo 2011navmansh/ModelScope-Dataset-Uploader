@@ -60,8 +60,8 @@ export function DatasetsView() {
           icon={<HardDrive className="h-3.5 w-3.5" />}
         />
         <MiniPill
-          label="Files stored"
-          value={totals.fileCount.toLocaleString()}
+          label="Files (where available)"
+          value={totals.fileCount ? totals.fileCount.toLocaleString() : "—"}
           icon={<FolderOpen className="h-3.5 w-3.5" />}
         />
       </div>
@@ -119,7 +119,10 @@ export function DatasetsView() {
                       {dataset.Owner}/{dataset.Name}
                     </p>
                     <p className="mt-0.5 truncate font-mono text-[10px] text-faint">
-                      {dataset.License} · {dataset.FileCount} file{dataset.FileCount === 1 ? "" : "s"} ·{" "}
+                      {dataset.License}
+                      {dataset.FileCount > 0 &&
+                        ` · ${dataset.FileCount} file${dataset.FileCount === 1 ? "" : "s"}`}
+                      {" · "}
                       {new URL(dataset.Site).hostname.replace("www.", "")}
                     </p>
                   </div>

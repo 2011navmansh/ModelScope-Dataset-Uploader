@@ -1715,7 +1715,7 @@ where
                 } else {
                     full_id
                 },
-                name,
+                name: name.clone(),
                 owner: dataset_owner.clone(),
                 license,
                 url: format!("{}/datasets/{}/{}/files", base, dataset_owner, name),
