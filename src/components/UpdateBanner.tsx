@@ -1,5 +1,6 @@
 import { AnimatePresence, motion } from "framer-motion";
-import { Download, Loader2, X } from "lucide-react";
+import { Download, ExternalLink, Loader2, X } from "lucide-react";
+import { openUrl } from "@tauri-apps/plugin-opener";
 
 import { useStore } from "../store";
 import { formatDate } from "../lib/format";
@@ -37,6 +38,18 @@ export function UpdateBanner() {
                   v{update.currentVersion} → v{update.version} · released {formatDate(update.releasedAt)}
                 </p>
               </div>
+              <button
+                type="button"
+                onClick={() =>
+                  void openUrl(
+                    `https://github.com/2011navmansh/ModelScope-Dataset-Uploader/releases/tag/v${update.version.replace(/^v/i, "")}`,
+                  ).catch(() => undefined)
+                }
+                title="Open this release's changelog on GitHub"
+                className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-line px-3 text-[11px] font-medium text-muted transition-colors hover:border-accent/40 hover:text-ink"
+              >
+                <ExternalLink className="h-3 w-3" /> What is new
+              </button>
               <button
                 type="button"
                 onClick={() => void install()}
