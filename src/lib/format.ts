@@ -18,6 +18,34 @@ export function formatSize(bytes: number): string {
   return `${formatNumber(value)} ${UNITS[unit]}`;
 }
 
+/** Account storage is always shown in GB or TB, never in local transfer units. */
+export function formatStorage(bytes: number): string {
+  const value = Number.isFinite(bytes) ? Math.max(0, bytes) : 0;
+  if (value >= 1024 ** 4) return `${(value / 1024 ** 4).toFixed(2)} TB`;
+  return `${(value / 1024 ** 3).toFixed(2)} GB`;
+}
+
+export interface AccountTotals {
+  datasetCount: number;
+  fileCount: number;
+  totalBytes: number;
+}
+
+/** Totals for every dataset on the account, independent of local upload history. */
+export function accountTotals(
+  datasets: readonly { FileCount: number; TotalBytes: number }[],
+): AccountTotals {
+  return datasets.reduce<AccountTotals>(
+    (totals, dataset) => {
+      totals.datasetCount += 1;
+      totals.fileCount += dataset.FileCount || 0;
+      totals.totalBytes += dataset.TotalBytes || 0;
+      return totals;
+    },
+    { datasetCount: 0, fileCount: 0, totalBytes: 0 },
+  );
+}
+
 export function formatSpeed(bytesPerSecond: number, unit: SpeedUnit = "bytes"): string {
   if (bytesPerSecond <= 0) return unit === "bits" ? "0 Mbps" : "0 B/s";
   if (unit === "bits") {

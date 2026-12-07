@@ -110,3 +110,15 @@
     scrollbar-width: thin;
   }
 }
+
+/* Minimized: no animation frames, no CSS animation work, no painting. */
+html.render-paused *,
+html.render-paused *::before,
+html.render-paused *::after {
+  animation-play-state: paused !important;
+  transition: none !important;
+}
+
+html.render-paused #root {
+  visibility: hidden;
+}

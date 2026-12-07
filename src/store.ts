@@ -6,6 +6,7 @@ import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { openUrl } from "@tauri-apps/plugin-opener";
 
 import { api, progressChannel } from "./lib/api";
+import { isRenderPaused, setRenderPaused } from "./lib/renderPause";
 import { isTauri } from "./lib/tauri";
 import { errorMessage, formatSize } from "./lib/format";
 import { LICENSES, LICENSE_SPDX, normalizeDatasetName, randomDatasetName, randomLicense } from "./lib/names";
@@ -49,8 +50,12 @@ const SPEED_SAMPLE_MS = 1000;
 const SPEED_SAMPLES = 40;
 const DISK_SAMPLE_MS = 1000;
 const DISK_SAMPLES = 40;
+const ACCOUNT_SYNC_INTERVAL_MS = 5 * 60 * 1000;
+const ACCOUNT_SYNC_CACHE_MS = 60 * 1000;
 
 let activeId: string | null = null;
+let lastCloudSyncAt = 0;
+let lastCloudSyncKey = "";
 let pendingIds: string[] = [];
 let progressTimer = 0;
 let lastProgressAt = 0;
@@ -60,8 +65,19 @@ let sampledDrive = "";
 let pendingProgress: UploadProgressPayload | null = null;
 let initialized = false;
 
+/** Drops the latest progress update on restore, after a minimized pause. */
+function flushDeferredTelemetry(): void {
+  const pending = pendingProgress;
+  pendingProgress = null;
+  if (pending) useStore.getState().applyProgress(pending);
+}
+
 /** Applies upload telemetry at most once per second, never per animation frame. */
 function scheduleProgress(payload: UploadProgressPayload) {
+  if (isRenderPaused()) {
+    pendingProgress = payload;
+    return;
+  }
   if (payload.phase === "hashing" && payload.progress >= 100) {
     useStore.getState().applyProgress(payload);
     return;
@@ -82,6 +98,7 @@ function scheduleProgress(payload: UploadProgressPayload) {
 function startSpeedSampler() {
   if (speedTimer) return;
   const sample = () => {
+    if (isRenderPaused()) return;
     const state = useStore.getState();
     const bytesPerSecond = state.uploads
       .filter((item) => item.status === "uploading")
@@ -97,6 +114,7 @@ function startDiskSampler() {
   if (diskTimer) return;
   const emptyHistory = () => new Array<number>(DISK_SAMPLES).fill(0);
   const sample = async () => {
+    if (isRenderPaused()) return;
     const active = useStore.getState().uploads.find((item) => item.status === "uploading");
     if (!active) {
       if (sampledDrive || useStore.getState().diskUsage) {
@@ -218,6 +236,10 @@ interface AppState {
   theme: "dark" | "light";
   accentColor: string;
   privacyMode: boolean;
+  /** True while the desktop window is minimized; rendering is fully suspended. */
+  windowMinimized: boolean;
+  /** True once every dataset on the account has been read from ModelScope. */
+  cloudSynced: boolean;
   /** Opt-in: keep transfers running in the tray when the window is closed. */
   closeToTray: boolean;
   searchQuery: string;
@@ -256,6 +278,8 @@ interface AppState {
   setAccentColor: (color: string) => void;
   togglePrivacy: () => void;
   setCloseToTray: (enabled: boolean) => void;
+  setWindowMinimized: (minimized: boolean) => void;
+  syncWindowMinimized: () => Promise<void>;
 
   loginWithToken: (token: string, site: string) => Promise<void>;
   switchAccount: (account: SavedAccount) => Promise<void>;
@@ -275,7 +299,7 @@ interface AppState {
   resumeCheckpoint: (key: string) => void;
   forgetCheckpoint: (key: string) => Promise<void>;
   refreshDatasetCounts: () => Promise<void>;
-  syncCloudDatasets: () => Promise<void>;
+  syncCloudDatasets: (force?: boolean) => Promise<void>;
   syncingDatasets: boolean;
   syncError: string;
   checkForUpdate: () => Promise<void>;
@@ -316,6 +340,8 @@ export const useStore = create<AppState>((set, get) => ({
   theme: "dark",
   accentColor: localStorage.getItem("msdu.accent") ?? "",
   privacyMode: localStorage.getItem("msdu.privacy") !== "off",
+  windowMinimized: false,
+  cloudSynced: false,
   closeToTray: localStorage.getItem(CLOSE_TO_TRAY_KEY) === "on",
   searchQuery: "",
   dragging: false,
@@ -325,7 +351,7 @@ export const useStore = create<AppState>((set, get) => ({
   speedHistory: new Array<number>(SPEED_SAMPLES).fill(0),
   diskUsage: null,
   diskReadHistory: new Array<number>(DISK_SAMPLES).fill(0),
-  appVersion: "3.5.12.26",
+  appVersion: "26.12.07.01",
   setupFiles: null,
   existingDataset: null,
   checkingDataset: false,
@@ -387,6 +413,8 @@ export const useStore = create<AppState>((set, get) => ({
           site: last.Site || settings.Site || DEFAULT_SETTINGS.Site,
         };
         set({ session, loginStatus: `Restored ${session.login}. Verifying token…` });
+        // The dashboard shows account-wide storage, so load all datasets now.
+        void get().syncCloudDatasets();
         // Revalidate in the background. A revoked token drops back to the login screen.
         void api.validateToken(session.token, session.site).then(
           (valid) => set({ session: valid, loginStatus: `Connected as ${valid.login}.` }),
@@ -414,6 +442,17 @@ export const useStore = create<AppState>((set, get) => ({
       });
 
       const window = getCurrentWindow();
+      // A minimized window stops every animation frame and telemetry update.
+      // Uploads live in the Rust backend and keep running unaffected.
+      const syncWindowState = () => {
+        void window.isMinimized().then((minimized) => get().setWindowMinimized(minimized));
+      };
+      syncWindowState();
+      void window.onResized(() => syncWindowState());
+      void window.onFocusChanged(({ payload: focused }) => {
+        if (focused) syncWindowState();
+      });
+
       await window.onCloseRequested((event) => {
         // Closing must always work by default. Only keep the window alive when
         // the user explicitly opted into background transfers via the tray.
@@ -455,7 +494,12 @@ export const useStore = create<AppState>((set, get) => ({
 
     // Check GitHub on launch and every 30 minutes while the app is open.
     void get().checkForUpdate();
-    window.setInterval(() => void get().checkForUpdate(), UPDATE_CHECK_INTERVAL_MS);
+    window.setInterval(() => {
+      if (!isRenderPaused()) void get().checkForUpdate();
+    }, UPDATE_CHECK_INTERVAL_MS);
+    window.setInterval(() => {
+      if (!isRenderPaused()) void get().syncCloudDatasets();
+    }, ACCOUNT_SYNC_INTERVAL_MS);
   },
 
   setDisplaySpeed: (bytesPerSecond) => set({ displaySpeed: bytesPerSecond }),
