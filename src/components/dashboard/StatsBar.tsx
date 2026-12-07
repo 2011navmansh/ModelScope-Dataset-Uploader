@@ -1,9 +1,10 @@
+import { useMemo } from "react";
 import { motion } from "framer-motion";
 import { Database, HardDrive } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 
 import { useStore } from "../../store";
-import { formatSize } from "../../lib/format";
+import { accountTotals, formatStorage } from "../../lib/format";
 import { Card } from "../ui";
 import { DiskUsageCard } from "./DiskUsageCard";
 import { Sparkline } from "./Sparkline";
@@ -19,24 +20,34 @@ interface Metric {
 }
 
 export function StatsBar() {
-  const history = useStore((state) => state.history);
   const datasets = useStore((state) => state.datasets);
+  const syncing = useStore((state) => state.syncingDatasets);
+  const syncError = useStore((state) => state.syncError);
+  const cloudSynced = useStore((state) => state.cloudSynced);
+  const totals = useMemo(() => accountTotals(datasets), [datasets]);
 
-  const completed = history.filter((entry) => entry.Status === 2);
-  const uploadedBytes = completed.reduce((total, entry) => total + entry.FileSizeBytes, 0);
+  const datasetsNote = syncing
+    ? "Reading your ModelScope account…"
+    : cloudSynced
+      ? `All public datasets on ${datasets[0]?.Owner ?? "your account"}`
+      : syncError
+        ? "Saved account data · sync failed"
+        : "Public datasets on your account";
 
   const metrics: Metric[] = [
     {
       label: "Datasets created",
-      value: (datasets.length || new Set(completed.map((entry) => entry.DatasetName)).size).toString(),
-      note: "Public repositories on ModelScope",
+      value: totals.datasetCount.toString(),
+      note: datasetsNote,
       icon: Database,
       points: [2, 4, 3, 6, 5, 8, 9],
     },
     {
       label: "Total data uploaded",
-      value: formatSize(uploadedBytes),
-      note: "All completed transfers",
+      value: formatStorage(totals.totalBytes),
+      note: cloudSynced
+        ? `Across ${totals.datasetCount} datasets · ${totals.fileCount} files`
+        : "All data stored on your account",
       icon: HardDrive,
       points: [3, 5, 4, 7, 8, 7, 11],
       tone: "muted",

@@ -2,8 +2,8 @@ import { useEffect, useMemo } from "react";
 import { Copy, Database, ExternalLink, Globe2, Loader2, Plus, RefreshCw } from "lucide-react";
 
 import { useStore } from "../store";
-import { formatSize } from "../lib/format";
-import { Button, Card, IconButton } from "./ui";
+import { accountTotals, formatStorage } from "../lib/format";
+import { Button, Card, IconButton, MiniPill } from "./ui";
 
 export function DatasetsView() {
   const datasets = useStore((state) => state.datasets);

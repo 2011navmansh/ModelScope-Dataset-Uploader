@@ -15,7 +15,7 @@ import type { LucideIcon } from "lucide-react";
 import { useStore } from "../../store";
 import type { ViewId } from "../../types";
 import { cn } from "../../lib/cn";
-import { formatSize } from "../../lib/format";
+import { accountTotals, formatStorage } from "../../lib/format";
 import { BrandMark } from "./Brand";
 import { Progress, Toggle } from "../ui";
 
@@ -47,16 +47,12 @@ export function Sidebar() {
   const setTheme = useStore((state) => state.setTheme);
   const uploads = useStore((state) => state.uploads);
   const login = useStore((state) => state.session?.login ?? null);
-  const history = useStore((state) => state.history);
   const datasets = useStore((state) => state.datasets);
   const site = useStore((state) => state.session?.site ?? state.settings.Site);
 
   const activeCount = uploads.filter((item) => ["hashing", "uploading"].includes(item.status)).length;
   const queuedCount = uploads.filter((item) => ["queued", "paused"].includes(item.status)).length;
-  const completedCount = history.filter((entry) => entry.Status === 2).length;
-  const uploadedBytes = history
-    .filter((entry) => entry.Status === 2)
-    .reduce((total, entry) => total + entry.FileSizeBytes, 0);
+  const totals = accountTotals(datasets);
 
   const countFor = (key: ViewId) => {
     if (key === "uploader") return activeCount;
@@ -126,11 +122,11 @@ export function Sidebar() {
         <div className="rounded-xl border border-line bg-canvas p-3">
           <div className="flex items-center justify-between">
             <span className="text-[10px] font-semibold uppercase tracking-wide text-faint">Uploaded</span>
-            <span className="font-mono text-[10px] tabular text-muted">{formatSize(uploadedBytes)}</span>
+            <span className="font-mono text-[10px] tabular text-muted">{formatStorage(totals.totalBytes)}</span>
           </div>
-          <Progress value={Math.min(100, (uploadedBytes / (5 * 1024 ** 3)) * 100)} className="mt-2" />
+          <Progress value={Math.min(100, (totals.totalBytes / (1024 ** 4)) * 100)} className="mt-2" />
           <p className="mt-2 text-[10px] text-faint">
-            Across {completedCount} completed transfer{completedCount === 1 ? "" : "s"}
+            Across {totals.datasetCount} dataset{totals.datasetCount === 1 ? "" : "s"} on your account
           </p>
         </div>
 

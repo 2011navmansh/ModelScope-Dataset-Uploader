@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 
 import { useStore } from "./store";
+import { isTauri } from "./lib/tauri";
 import { applyAccentColor } from "./lib/theme";
 import { TitleBar } from "./components/layout/TitleBar";
 import { AppShell } from "./components/layout/AppShell";
@@ -38,6 +39,18 @@ export default function App() {
     };
     window.addEventListener("keydown", blockRefresh, true);
     return () => window.removeEventListener("keydown", blockRefresh, true);
+  }, []);
+
+  useEffect(() => {
+    const onVisibilityChange = () => {
+      if (isTauri()) {
+        void useStore.getState().syncWindowMinimized();
+        return;
+      }
+      useStore.getState().setWindowMinimized(document.visibilityState === "hidden");
+    };
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    return () => document.removeEventListener("visibilitychange", onVisibilityChange);
   }, []);
 
   useEffect(() => {

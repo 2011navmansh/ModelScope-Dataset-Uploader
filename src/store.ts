@@ -525,6 +525,19 @@ export const useStore = create<AppState>((set, get) => ({
     set({ closeToTray: enabled });
   },
 
+  setWindowMinimized: (minimized) => {
+    if (get().windowMinimized === minimized) return;
+    set({ windowMinimized: minimized });
+    setRenderPaused(minimized);
+    if (!minimized) flushDeferredTelemetry();
+  },
+
+  syncWindowMinimized: async () => {
+    if (!isTauri()) return;
+    const minimized = await getCurrentWindow().isMinimized();
+    get().setWindowMinimized(minimized);
+  },
+
   async loginWithToken(token, site) {
     const trimmed = token.trim();
     if (!trimmed) {
@@ -542,6 +555,8 @@ export const useStore = create<AppState>((set, get) => ({
         settings: { ...get().settings, Site: site },
       });
       await api.saveSettings({ ...get().settings, Site: site }).catch(() => undefined);
+      lastCloudSyncKey = "";
+      void get().syncCloudDatasets(true);
       get().addToast("Connected to ModelScope", `${session.login} · ${new URL(site).hostname}`);
     } catch (error) {
       set({ loginStatus: `Validation failed: ${errorMessage(error)}` });
@@ -552,6 +567,7 @@ export const useStore = create<AppState>((set, get) => ({
 
   async switchAccount(account) {
     set({ view: "uploader" });
+    lastCloudSyncKey = "";
     try {
       const session = await api.validateToken(account.Token, account.Site || get().settings.Site);
       set({ session });
@@ -565,6 +581,7 @@ export const useStore = create<AppState>((set, get) => ({
         },
       });
     }
+    void get().syncCloudDatasets(true);
   },
 
   async removeSavedAccount(token) {
@@ -572,7 +589,8 @@ export const useStore = create<AppState>((set, get) => ({
   },
 
   logout() {
-    set({ session: null, uploads: [], success: null });
+    lastCloudSyncKey = "";
+    set({ session: null, uploads: [], success: null, cloudSynced: false });
   },
 
   async openFilePicker() {
@@ -860,10 +878,15 @@ export const useStore = create<AppState>((set, get) => ({
     set({ datasets: next });
   },
 
-  async syncCloudDatasets() {
+  async syncCloudDatasets(force = false) {
     const session = get().session;
-    if (!session) return;
-    set({ syncingDatasets: true, syncError: "" });
+    if (!session || get().syncingDatasets) return;
+    const key = `${session.site}|${session.login}|${session.token}`;
+    const now = Date.now();
+    if (!force && key === lastCloudSyncKey && now - lastCloudSyncAt < ACCOUNT_SYNC_CACHE_MS) return;
+    lastCloudSyncKey = key;
+    lastCloudSyncAt = now;
+    set({ syncingDatasets: true, syncError: "", cloudSynced: false });
     try {
       const cloud = await api.listAccountDatasets({
         token: session.token,
@@ -882,7 +905,7 @@ export const useStore = create<AppState>((set, get) => ({
         CreatedAt: item.createdAt || new Date().toISOString(),
       }));
       await api.saveDatasets(datasets);
-      set({ datasets, syncingDatasets: false });
+      set({ datasets, syncingDatasets: false, cloudSynced: true });
     } catch (error) {
       set({ syncingDatasets: false, syncError: errorMessage(error) });
     }
@@ -1039,7 +1062,7 @@ export const useStore = create<AppState>((set, get) => ({
             fileName: finished.fileName,
           },
         });
-        void get().refreshDatasetCounts();
+        void get().syncCloudDatasets(true);
       }
       get().addToast("Upload complete", `${finished.fileName} → ${finished.datasetName}`, finished.datasetUrl);
     } catch (error) {
