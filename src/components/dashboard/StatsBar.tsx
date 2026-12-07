@@ -51,7 +51,7 @@ export function StatsBar() {
       label: "Total data uploaded",
       value: formatStorage(totals.totalBytes),
       note: cloudSynced
-        ? `Across ${totals.datasetCount} datasets · ${totals.fileCount} files`
+        ? `Across ${totals.datasetCount} datasets${totals.fileCount ? ` · ${totals.fileCount} files` : ""}`
         : "All data stored on your account",
       icon: HardDrive,
       points: [3, 5, 4, 7, 8, 7, 11],
