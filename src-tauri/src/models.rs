@@ -157,6 +157,14 @@ pub struct CloudDataset {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct DatasetSyncProgress {
+    pub completed: usize,
+    pub total: usize,
+    pub phase: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct DatasetLookup {
     pub exists: bool,
     pub id: String,
