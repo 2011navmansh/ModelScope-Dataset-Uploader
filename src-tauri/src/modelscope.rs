@@ -28,6 +28,10 @@ const CHUNK_SIZE: usize = 4 * 1024 * 1024;
 const HASH_BUFFER_SIZE: usize = 4 * 1024 * 1024;
 const FILE_FLAG_SEQUENTIAL_SCAN: u32 = 0x0800_0000;
 const PROGRESS_INTERVAL: f64 = 1.0;
+/// Per-attempt cap for commit requests. The shared API client allows 3600s
+/// (for slow reads), which made a stalled commit hang at 100% for up to an
+/// hour with no way for pause/cancel to interrupt it.
+const COMMIT_TIMEOUT: Duration = Duration::from_secs(120);
 const LFS_FORCE_THRESHOLD: u64 = 64 * 1024;
 
 /// Suffixes the official SDK treats as LFS objects for datasets.
@@ -1078,12 +1082,43 @@ async fn upload_blob_with_retry(
     Err(last)
 }
 
+/// Sends a request with a per-attempt timeout that pause/cancel (the shared
+/// cancel flag) can interrupt immediately, instead of waiting out the
+/// client's 3600s timeout. Returns Err("cancelled") when cancelled.
+async fn send_cancellable<F>(
+    send: F,
+    cancel: &Arc<AtomicBool>,
+    timeout: Duration,
+) -> Result<Response, String>
+where
+    F: std::future::Future<Output = Result<Response, reqwest::Error>>,
+{
+    let cancel_poll = async {
+        loop {
+            if cancel.load(Ordering::Relaxed) {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(250)).await;
+        }
+    };
+    tokio::select! {
+        biased;
+        _ = cancel_poll => Err("cancelled".to_string()),
+        result = tokio::time::timeout(timeout, send) => match result {
+            Ok(Ok(response)) => Ok(response),
+            Ok(Err(error)) => Err(error.to_string()),
+            Err(_) => Err(format!("timed out after {}s", timeout.as_secs())),
+        },
+    }
+}
+
 async fn commit_operation(
     client: &Client,
     base: &str,
     owner: &str,
     dataset: &str,
     operation: Value,
+    cancel: &Arc<AtomicBool>,
 ) -> Result<(), String> {
     let url = format!(
         "{}/api/v1/repos/datasets/{}/{}/commit/master",
@@ -1095,7 +1130,7 @@ async fn commit_operation(
             "commit_message": "Upload files with ModelScope Dataset Uploader",
             "actions": [operation.clone()]
         }));
-        match request.send().await {
+        match send_cancellable(request.send(), cancel, COMMIT_TIMEOUT).await {
             Ok(response) => {
                 let retry_after = response
                     .headers()
@@ -1133,6 +1168,9 @@ async fn commit_operation(
                 tokio::time::sleep(delay).await;
             }
             Err(error) => {
+                if error == "cancelled" {
+                    return Err(error);
+                }
                 last = format!("Commit failed: {}", error);
                 if attempt == 2 {
                     break;
@@ -1155,8 +1193,16 @@ fn is_commit_rate_limit(message: &str) -> bool {
 }
 
 /// Sleeps in small slices so a cancel request can interrupt a long cooldown or
-/// the mandated 60-second pause after E1021.
-async fn sleep_cancellable(duration: Duration, cancel: &Arc<AtomicBool>) -> Result<(), String> {
+/// the mandated 60-second pause after E1021, reporting the "committing" phase
+/// with the remaining wait once per second so the UI never sits silently at
+/// 100% during cooldowns and commit backoff (which can last minutes).
+async fn sleep_cancellable_reporting(
+    duration: Duration,
+    cancel: &Arc<AtomicBool>,
+    channel: &Channel<UploadProgress>,
+    upload_id: &str,
+    progress: f64,
+) -> Result<(), String> {
     let started = Instant::now();
     loop {
         if cancel.load(Ordering::Relaxed) {
@@ -1166,7 +1212,18 @@ async fn sleep_cancellable(duration: Duration, cancel: &Arc<AtomicBool>) -> Resu
         if remaining.is_zero() {
             return Ok(());
         }
-        tokio::time::sleep(remaining.min(Duration::from_millis(250))).await;
+        emit_phase(
+            channel,
+            upload_id,
+            "committing",
+            "",
+            progress,
+            0.0,
+            0,
+            remaining.as_secs_f64(),
+            false,
+        );
+        tokio::time::sleep(remaining.min(Duration::from_secs(1))).await;
     }
 }
 
@@ -1180,6 +1237,8 @@ async fn commit_operations_with_backoff(
     dataset: &str,
     operations: &[Value],
     cancel: &Arc<AtomicBool>,
+    channel: &Channel<UploadProgress>,
+    upload_id: &str,
 ) -> Result<(), String> {
     let url = format!(
         "{}/api/v1/repos/datasets/{}/{}/commit/master",
@@ -1194,27 +1253,35 @@ async fn commit_operations_with_backoff(
             return Err("cancelled".to_string());
         }
 
-        let response = client
-            .post(&url)
-            .json(&json!({
-                "commit_message": format!(
-                    "Upload {} file(s) with ModelScope Dataset Uploader",
-                    operations.len()
-                ),
-                "actions": operations
-            }))
-            .send()
-            .await;
+        emit_phase(channel, upload_id, "committing", "", 100.0, 0.0, 0, 0.0, false);
+        let response = send_cancellable(
+            client
+                .post(&url)
+                .json(&json!({
+                    "commit_message": format!(
+                        "Upload {} file(s) with ModelScope Dataset Uploader",
+                        operations.len()
+                    ),
+                    "actions": operations
+                }))
+                .send(),
+            cancel,
+            COMMIT_TIMEOUT,
+        )
+        .await;
 
         let response = match response {
             Ok(response) => response,
             Err(error) => {
+                if error == "cancelled" {
+                    return Err(error);
+                }
                 last = format!("Commit failed: {}", error);
                 if attempt >= 7 {
                     return Err(last);
                 }
                 let delay = Duration::from_millis(800u64 << attempt.min(4));
-                sleep_cancellable(delay, cancel).await?;
+                sleep_cancellable_reporting(delay, cancel, channel, upload_id, 100.0).await?;
                 attempt += 1;
                 continue;
             }
@@ -1264,10 +1331,10 @@ async fn commit_operations_with_backoff(
                 .saturating_mul(1u64 << (rate_attempts - 1).min(2))
                 .min(300)
                 .max(retry_after.min(300));
-            sleep_cancellable(Duration::from_secs(seconds), cancel).await?;
+            sleep_cancellable_reporting(Duration::from_secs(seconds), cancel, channel, upload_id, 100.0).await?;
         } else if is_transient(&last) && attempt < 7 {
             let delay = Duration::from_millis((800u64 << attempt.min(4)).min(20_000));
-            sleep_cancellable(delay, cancel).await?;
+            sleep_cancellable_reporting(delay, cancel, channel, upload_id, 100.0).await?;
         } else {
             return Err(last);
         }
@@ -1340,7 +1407,7 @@ pub async fn upload_file(
     let operation: Value = if lfs {
         match upload_blob_with_retry(
             &client, token, &base, owner, dataset, &sha, total, file_path, 0, total, upload_id,
-            &channel, speed_limit, cancel, &session, &git_token,
+            &channel, speed_limit, cancel.clone(), &session, &git_token,
         )
         .await
         {
@@ -1355,7 +1422,8 @@ pub async fn upload_file(
         inline_operation().await?
     };
 
-    commit_operation(&client, &base, owner, dataset, operation).await?;
+    emit_phase(&channel, &id, "committing", "", 100.0, 0.0, 0, 0.0, false);
+    commit_operation(&client, &base, owner, dataset, operation, &cancel).await?;
     emit(&channel, &id, 100.0, 0.0, 0, 0.0, false);
     Ok(total)
 }
@@ -1527,19 +1595,17 @@ pub async fn upload_batch(
 
     // Space commits apart so ModelScope never sees a burst of requests.
     if batch_index > 0 && cooldown_seconds > 0 {
-        emit(
+        sleep_cancellable_reporting(
+            Duration::from_secs(cooldown_seconds),
+            &cancel,
             &channel,
             &id,
             copied as f64 * 100.0 / total.max(1) as f64,
-            0.0,
-            total.saturating_sub(copied),
-            0.0,
-            false,
-        );
-        sleep_cancellable(Duration::from_secs(cooldown_seconds), &cancel).await?;
+        )
+        .await?;
     }
 
-    commit_operations_with_backoff(&client, &base, owner, dataset, &operations, &cancel).await?;
+    commit_operations_with_backoff(&client, &base, owner, dataset, &operations, &cancel, &channel, &id).await?;
     emit(&channel, &id, 100.0, 0.0, 0, 0.0, false);
     Ok(total)
 }

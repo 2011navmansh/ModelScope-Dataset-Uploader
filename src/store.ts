@@ -79,7 +79,15 @@ function scheduleProgress(payload: UploadProgressPayload) {
     pendingProgress = payload;
     return;
   }
-  if (payload.phase === "hashing" && payload.progress >= 100) {
+  if (payload.progress >= 100) {
+    // Final states (hash done, blob done, committing) must land immediately,
+    // and any older throttled payload still queued must not overwrite them.
+    pendingProgress = null;
+    if (progressTimer) {
+      window.clearTimeout(progressTimer);
+      progressTimer = 0;
+    }
+    lastProgressAt = Date.now();
     useStore.getState().applyProgress(payload);
     return;
   }
@@ -355,7 +363,7 @@ export const useStore = create<AppState>((set, get) => ({
   speedHistory: new Array<number>(SPEED_SAMPLES).fill(0),
   diskUsage: null,
   diskReadHistory: new Array<number>(DISK_SAMPLES).fill(0),
-  appVersion: "26.12.07.01",
+  appVersion: "1.09.12.26",
   setupFiles: null,
   existingDataset: null,
   checkingDataset: false,
@@ -1051,7 +1059,11 @@ export const useStore = create<AppState>((set, get) => ({
       }
 
       const current = get().uploads.find((item) => item.id === id);
-      if (!current || ["canceled", "paused"].includes(current.status)) return;
+      // The backend only resolves after the commit has landed, so completion
+      // is real even if pause/cancel was pressed during the commit cooldown
+      // or the commit request itself. Swallowing it here left the row stuck
+      // at 100% "paused" with no success popup until a manual resume.
+      if (!current) return;
 
       set((state) => ({
         uploads: state.uploads.map((item) =>
@@ -1063,6 +1075,7 @@ export const useStore = create<AppState>((set, get) => ({
                 bytesPerSecond: 0,
                 remainingBytes: 0,
                 etaSeconds: 0,
+                activePhase: undefined,
               }
             : item,
         ),
@@ -1073,8 +1086,16 @@ export const useStore = create<AppState>((set, get) => ({
       if (started.batchIndex !== undefined) {
         void api.getCheckpoints().then((checkpoints) => set({ checkpoints }));
       }
-      const moreWork = get().uploads.some((item) =>
-        ["queued", "hashing", "uploading", "paused"].includes(item.status),
+      // Show the popup once this dataset has nothing actively left to do.
+      // Paused rows (including other datasets) must not suppress it forever;
+      // a paused batch of this dataset shows the popup again when resumed
+      // and finished.
+      const datasetKey = (item: UploadItem) => item.checkpointKey ?? item.datasetUrl;
+      const moreWork = get().uploads.some(
+        (item) =>
+          item.id !== id &&
+          datasetKey(item) === datasetKey(finished) &&
+          ["queued", "hashing", "uploading"].includes(item.status),
       );
       if (!moreWork) {
         set({
@@ -1135,6 +1156,20 @@ export const useStore = create<AppState>((set, get) => ({
             hashProgress: sameFile && progress > 0 ? Math.max(item.hashProgress, progress) : progress,
             hashBytesPerSecond: payload.bytesPerSecond,
             hashEtaSeconds: payload.etaSeconds,
+            activePhase: undefined,
+            ...(fileName ? { activeFileName: fileName } : {}),
+          };
+        }
+        if (payload.phase === "committing") {
+          // Blobs are fully uploaded; only the commit request/waits remain.
+          return {
+            ...item,
+            status: "uploading" as UploadStatus,
+            progress,
+            bytesPerSecond: 0,
+            remainingBytes: payload.remainingBytes,
+            etaSeconds: payload.etaSeconds,
+            activePhase: "committing",
             ...(fileName ? { activeFileName: fileName } : {}),
           };
         }
@@ -1145,6 +1180,7 @@ export const useStore = create<AppState>((set, get) => ({
           bytesPerSecond: payload.bytesPerSecond,
           remainingBytes: payload.remainingBytes,
           etaSeconds: payload.etaSeconds,
+          activePhase: undefined,
           ...(fileName ? { activeFileName: fileName } : {}),
         };
       }),
@@ -1175,6 +1211,7 @@ export const useStore = create<AppState>((set, get) => ({
               hashBytesPerSecond: 0,
               hashEtaSeconds: 0,
               activeFileName: undefined,
+              activePhase: undefined,
             }
           : upload,
       ),

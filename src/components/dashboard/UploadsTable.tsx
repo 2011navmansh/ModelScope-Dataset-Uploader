@@ -237,6 +237,11 @@ export function UploadsTable() {
                     </td>
                     <td className="px-4 py-3">
                       <StatusBadge status={upload.status} />
+                      {upload.status === "uploading" && upload.activePhase === "committing" && (
+                        <p className="mt-1 max-w-[180px] truncate font-mono text-[9px] text-warning">
+                          Uploaded — committing to ModelScope…
+                        </p>
+                      )}
                       {upload.activeFileName && ["hashing", "uploading"].includes(upload.status) && (
                         <p
                           className="mt-1 max-w-[180px] truncate font-mono text-[9px] text-muted"

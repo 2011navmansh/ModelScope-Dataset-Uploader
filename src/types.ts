@@ -161,6 +161,8 @@ export interface UploadItem {
   hashBytesPerSecond: number;
   hashEtaSeconds: number;
   activeFileName?: string;
+  /** Backend phase while uploading: "committing" once blobs are done and only the commit is pending. */
+  activePhase?: string;
   errorMessage: string;
   startedAt?: number;
   datasetUrl: string;

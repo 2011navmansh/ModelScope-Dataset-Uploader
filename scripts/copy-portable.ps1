@@ -17,7 +17,7 @@ Get-ChildItem -Path $portableDir -Force | Remove-Item -Recurse -Force
 Copy-Item -Path $exe -Destination (Join-Path $portableDir "modelscope-dataset-uploader.exe") -Force
 
 $readme = @"
-ModelScope Dataset Uploader v26.12.07.01 - Portable
+ModelScope Dataset Uploader v1.09.12.26 - Portable
 Developed by Navmansh sen
 
 HOW TO RUN
